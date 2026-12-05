@@ -26,6 +26,20 @@ const SCHEMA = [
      created_at INTEGER NOT NULL
    )`,
   `CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS categories (
+     id TEXT PRIMARY KEY,
+     name TEXT NOT NULL,
+     emoji TEXT NOT NULL DEFAULT '💌',
+     sort INTEGER NOT NULL DEFAULT 0,
+     created_at INTEGER NOT NULL
+   )`,
+];
+
+// "Open When…" sections she starts with. Added once; after that they're yours to rename or delete.
+const STARTER_CATEGORIES = [
+  ['Your identity', '👑'],
+  ['When you’re sad', '🌧️'],
+  ['Time to rejoice', '🎉'],
 ];
 
 const MAX_PHOTO_BYTES = 12 * 1024 * 1024;
@@ -55,7 +69,21 @@ export default {
 let ready = null;
 function setup(env) {
   if (!ready) {
-    ready = env.DB.batch(SCHEMA.map((s) => env.DB.prepare(s))).catch((e) => {
+    ready = (async () => {
+      await env.DB.batch(SCHEMA.map((s) => env.DB.prepare(s)));
+      // Letters in an "Open When…" section carry their section's id.
+      const cols = await env.DB.prepare('PRAGMA table_info(messages)').all();
+      if (!cols.results.some((c) => c.name === 'category_id')) {
+        await env.DB.prepare('ALTER TABLE messages ADD COLUMN category_id TEXT').run().catch(() => {});
+      }
+      const seeded = await env.DB.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES ('categories_seeded', '1')").run();
+      if (seeded.meta.changes > 0) {
+        const now = Date.now();
+        await env.DB.batch(STARTER_CATEGORIES.map(([name, emoji], i) =>
+          env.DB.prepare('INSERT INTO categories (id, name, emoji, sort, created_at) VALUES (?, ?, ?, ?, ?)')
+            .bind(crypto.randomUUID(), name, emoji, i, now)));
+      }
+    })().catch((e) => {
       ready = null;
       throw e;
     });
@@ -126,7 +154,21 @@ function rowToMessage(r) {
     createdAt: r.created_at,
     openedAt: r.opened_at,
     notifiedAt: r.notified_at,
+    categoryId: r.category_id || null,
   };
+}
+
+async function categoryExists(env, id) {
+  return !!(await env.DB.prepare('SELECT 1 AS x FROM categories WHERE id = ?').bind(id).first());
+}
+
+function rowToCategory(r) {
+  return { id: r.id, name: r.name, emoji: r.emoji, sort: r.sort };
+}
+
+async function sha256Hex(text) {
+  const buf = await crypto.subtle.digest('SHA-256', enc.encode(text));
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
 function safeJson(text, fallback) {
@@ -152,6 +194,7 @@ function cleanMessageInput(input) {
     photos,
     link,
     unlockAt: Number.isFinite(unlockAt) && unlockAt > 0 ? Math.round(unlockAt) : Date.now(),
+    categoryId: typeof input.categoryId === 'string' && /^[a-f0-9-]{36}$/.test(input.categoryId) ? input.categoryId : null,
   };
 }
 
@@ -178,33 +221,62 @@ async function api(request, env, ctx, url) {
   if (path === '/api/state' && method === 'GET') {
     const herName = (await getSetting(env, 'her_name')) || 'Bebe';
     const showCountdown = (await getSetting(env, 'show_countdown')) !== '0';
+    const herPhoto = (await getSetting(env, 'her_photo')) || null;
+    const myPhoto = (await getSetting(env, 'my_photo')) || null;
     const vapidPublicKey = (await vapidKeys(env)).publicKey;
+    const cats = await env.DB.prepare('SELECT * FROM categories ORDER BY sort, created_at').all();
+    const categories = cats.results.map(rowToCategory);
+    const common = { now, herName, herPhoto, myPhoto, vapidPublicKey, categories };
     if (writer) {
       const { results } = await env.DB.prepare('SELECT * FROM messages ORDER BY unlock_at DESC').all();
       const subs = await env.DB.prepare('SELECT role, COUNT(*) AS n FROM subscriptions GROUP BY role').all();
       const counts = Object.fromEntries(subs.results.map((r) => [r.role, r.n]));
       return json({
-        role: 'me', now, herName, showCountdown, vapidPublicKey,
+        ...common, role: 'me', showCountdown,
+        hasPin: !!(await getSetting(env, 'pin_hash')),
         herDevices: counts.her || 0, myDevices: counts.me || 0,
         messages: results.map(rowToMessage),
       });
     }
+    // Her copy: daily letters that have unlocked, plus every "Open When…" letter.
     const { results } = await env.DB.prepare(
-      'SELECT * FROM messages WHERE unlock_at <= ? ORDER BY unlock_at DESC'
+      'SELECT * FROM messages WHERE category_id IS NOT NULL OR unlock_at <= ? ORDER BY unlock_at DESC'
     ).bind(now).all();
     let nextUnlockAt = null;
     if (showCountdown) {
-      const next = await env.DB.prepare('SELECT MIN(unlock_at) AS t FROM messages WHERE unlock_at > ?').bind(now).first();
+      const next = await env.DB.prepare('SELECT MIN(unlock_at) AS t FROM messages WHERE category_id IS NULL AND unlock_at > ?').bind(now).first();
       nextUnlockAt = next ? next.t : null;
     }
     return json({
-      role: 'her', now, herName, vapidPublicKey, nextUnlockAt,
+      ...common, role: 'her', nextUnlockAt,
+      hasPin: !!(await getSetting(env, 'pin_hash')),
       messages: results.map((r) => {
         const m = rowToMessage(r);
         delete m.notifiedAt;
         return m;
       }),
     });
+  }
+
+  // Logging into "IM YO BEBE" with the PIN hands back the writer key for this phone.
+  if (path === '/api/login' && method === 'POST') {
+    const body = await request.json().catch(() => ({}));
+    const pinHash = await getSetting(env, 'pin_hash');
+    if (!pinHash) return json({ error: 'No PIN has been set yet.' }, 409);
+    const lock = safeJson((await getSetting(env, 'pin_fail')) || '{}', {});
+    if (lock.until && lock.until > now) {
+      const mins = Math.ceil((lock.until - now) / 60000);
+      return json({ error: `Too many tries. Try again in ${mins} minute${mins === 1 ? '' : 's'}.` }, 429);
+    }
+    const salt = (await getSetting(env, 'pin_salt')) || '';
+    const pin = typeof body.pin === 'string' ? body.pin : '';
+    if (pin && (await sha256Hex(salt + pin)) === pinHash) {
+      await setSetting(env, 'pin_fail', '{}');
+      return json({ ok: true, key: await writerKey(env) });
+    }
+    const count = (lock.count || 0) + 1;
+    await setSetting(env, 'pin_fail', JSON.stringify(count >= 8 ? { count: 0, until: now + 15 * 60000 } : { count }));
+    return json({ error: 'That’s not the PIN.' }, 401);
   }
 
   // Photos are served to anyone with the link; ids are random and unguessable.
@@ -277,14 +349,17 @@ async function api(request, env, ctx, url) {
   if (path === '/api/messages' && method === 'POST') {
     const m = cleanMessageInput(await request.json().catch(() => ({})));
     if (isEmptyMessage(m)) return json({ error: 'Write something (or add a photo, verse or song) first.' }, 400);
+    if (m.categoryId && !(await categoryExists(env, m.categoryId))) return json({ error: 'That section no longer exists.' }, 400);
     const id = crypto.randomUUID();
+    // "Open When…" letters are always available and never send a notification.
+    if (m.categoryId) m.unlockAt = now;
     const deliverNow = m.unlockAt <= now;
     await env.DB.prepare(
-      `INSERT INTO messages (id, title, body, verse, verse_ref, photos, link, unlock_at, created_at, updated_at, notified_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO messages (id, title, body, verse, verse_ref, photos, link, unlock_at, created_at, updated_at, notified_at, category_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).bind(id, m.title, m.body, m.verse, m.verseRef, JSON.stringify(m.photos), m.link,
-      m.unlockAt, now, now, deliverNow ? now : null).run();
-    if (deliverNow) ctx.waitUntil(notifyHerAbout(env, { id, title: m.title }));
+      m.unlockAt, now, now, deliverNow ? now : null, m.categoryId).run();
+    if (deliverNow && !m.categoryId) ctx.waitUntil(notifyHerAbout(env, { id, title: m.title }));
     return json({ ok: true, id });
   }
 
@@ -295,18 +370,20 @@ async function api(request, env, ctx, url) {
     if (!old) return json({ error: 'That letter no longer exists.' }, 404);
     const m = cleanMessageInput(await request.json().catch(() => ({})));
     if (isEmptyMessage(m)) return json({ error: 'Write something (or add a photo, verse or song) first.' }, 400);
+    if (m.categoryId && !(await categoryExists(env, m.categoryId))) return json({ error: 'That section no longer exists.' }, 400);
+    if (m.categoryId) m.unlockAt = old.category_id ? old.unlock_at : now;
     const future = m.unlockAt > now;
     // Moving a letter into the future makes it unread again; otherwise keep what happened.
     const notifiedAt = future ? null : (old.notified_at || now);
     const openedAt = future ? null : old.opened_at;
     await env.DB.prepare(
       `UPDATE messages SET title = ?, body = ?, verse = ?, verse_ref = ?, photos = ?, link = ?,
-         unlock_at = ?, updated_at = ?, notified_at = ?, opened_at = ? WHERE id = ?`
+         unlock_at = ?, updated_at = ?, notified_at = ?, opened_at = ?, category_id = ? WHERE id = ?`
     ).bind(m.title, m.body, m.verse, m.verseRef, JSON.stringify(m.photos), m.link,
-      m.unlockAt, now, notifiedAt, openedAt, id).run();
+      m.unlockAt, now, notifiedAt, openedAt, m.categoryId, id).run();
     const removed = safeJson(old.photos, []).filter((p) => !m.photos.includes(p));
     ctx.waitUntil(Promise.all(removed.map((p) => env.PHOTOS.delete(p))));
-    if (!future && !old.notified_at) ctx.waitUntil(notifyHerAbout(env, { id, title: m.title }));
+    if (!future && !old.notified_at && !m.categoryId) ctx.waitUntil(notifyHerAbout(env, { id, title: m.title }));
     return json({ ok: true, id });
   }
 
@@ -321,6 +398,68 @@ async function api(request, env, ctx, url) {
     const body = await request.json().catch(() => ({}));
     if (typeof body.herName === 'string' && body.herName.trim()) await setSetting(env, 'her_name', body.herName.trim().slice(0, 60));
     if (typeof body.showCountdown === 'boolean') await setSetting(env, 'show_countdown', body.showCountdown ? '1' : '0');
+    // Login-screen pictures: a photo id, or null to remove.
+    for (const [field, key] of [['herPhoto', 'her_photo'], ['myPhoto', 'my_photo']]) {
+      if (!(field in body)) continue;
+      const v = body[field];
+      if (v !== null && !(typeof v === 'string' && /^[a-f0-9-]{36}$/.test(v))) continue;
+      const old = await getSetting(env, key);
+      if (v) await setSetting(env, key, v);
+      else await env.DB.prepare('DELETE FROM settings WHERE key = ?').bind(key).run();
+      if (old && old !== v) ctx.waitUntil(env.PHOTOS.delete(old));
+    }
+    return json({ ok: true });
+  }
+
+  if (path === '/api/pin' && method === 'POST') {
+    const body = await request.json().catch(() => ({}));
+    const pin = typeof body.pin === 'string' ? body.pin : '';
+    if (!/^\d{4}$/.test(pin)) return json({ error: 'Your PIN needs to be 4 numbers.' }, 400);
+    const salt = randomToken(16);
+    await setSetting(env, 'pin_salt', salt);
+    await setSetting(env, 'pin_hash', await sha256Hex(salt + pin));
+    await setSetting(env, 'pin_fail', '{}');
+    return json({ ok: true });
+  }
+
+  if (path === '/api/categories' && method === 'POST') {
+    const body = await request.json().catch(() => ({}));
+    const name = cleanText(body.name, 80).trim();
+    if (!name) return json({ error: 'Give the section a name.' }, 400);
+    const emoji = cleanText(body.emoji, 16).trim() || '💌';
+    const max = await env.DB.prepare('SELECT MAX(sort) AS s FROM categories').first();
+    const id = crypto.randomUUID();
+    await env.DB.prepare('INSERT INTO categories (id, name, emoji, sort, created_at) VALUES (?, ?, ?, ?, ?)')
+      .bind(id, name, emoji, ((max && max.s) ?? -1) + 1, now).run();
+    return json({ ok: true, id });
+  }
+
+  const catMatch = path.match(/^\/api\/categories\/([a-f0-9-]{36})$/);
+  if (catMatch && method === 'PUT') {
+    const body = await request.json().catch(() => ({}));
+    const name = cleanText(body.name, 80).trim();
+    if (!name) return json({ error: 'Give the section a name.' }, 400);
+    const emoji = cleanText(body.emoji, 16).trim() || '💌';
+    await env.DB.prepare('UPDATE categories SET name = ?, emoji = ? WHERE id = ?').bind(name, emoji, catMatch[1]).run();
+    if (typeof body.move === 'number') {
+      // Swap places with the neighbour above (-1) or below (+1).
+      const { results } = await env.DB.prepare('SELECT id FROM categories ORDER BY sort, created_at').all();
+      const ids = results.map((r) => r.id);
+      const i = ids.indexOf(catMatch[1]);
+      const j = i + (body.move < 0 ? -1 : 1);
+      if (i >= 0 && j >= 0 && j < ids.length) [ids[i], ids[j]] = [ids[j], ids[i]];
+      await env.DB.batch(ids.map((cid, n) => env.DB.prepare('UPDATE categories SET sort = ? WHERE id = ?').bind(n, cid)));
+    }
+    return json({ ok: true });
+  }
+
+  if (catMatch && method === 'DELETE') {
+    const { results } = await env.DB.prepare('SELECT photos FROM messages WHERE category_id = ?').bind(catMatch[1]).all();
+    await env.DB.batch([
+      env.DB.prepare('DELETE FROM messages WHERE category_id = ?').bind(catMatch[1]),
+      env.DB.prepare('DELETE FROM categories WHERE id = ?').bind(catMatch[1]),
+    ]);
+    ctx.waitUntil(Promise.all(results.flatMap((r) => safeJson(r.photos, [])).map((p) => env.PHOTOS.delete(p))));
     return json({ ok: true });
   }
 

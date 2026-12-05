@@ -3,17 +3,21 @@
   'use strict';
 
   const KEY_STORE = 'bebe-writer-key';
+  const ROLE_STORE = 'bebe-role';
   const app = document.getElementById('app');
 
   const S = {
-    key: null,          // writer key (only on his phone)
+    key: null,          // writer key (only while he's logged in on this phone)
     data: null,         // last /api/state response
-    view: 'home',       // her: home | letter ; writer: write | letters | settings | letter | preview
-    tab: 'write',
-    letter: null,       // letter being viewed
-    previewHer: false,  // writer is previewing her home screen
+    view: 'home',       // login | pin | home | category | letter | (writer tabs)
+    tab: 'write',       // writer: write | letters | openwhen | settings
+    letter: null,
+    cat: null,          // open "Open When…" section id
+    previewHer: false,
     draft: null,
     pushOn: false,
+    pin: '',
+    editingCat: null,
   };
 
   /* ---------------- utilities ---------------- */
@@ -78,6 +82,11 @@
     return s;
   }
 
+  const catById = (id) => (S.data.categories || []).find((c) => c.id === id);
+  const dailyLetters = () => S.data.messages.filter((m) => !m.categoryId);
+  const catLetters = (id) => S.data.messages.filter((m) => m.categoryId === id).sort((a, b) => a.unlockAt - b.unlockAt);
+  const isWriter = () => S.data && S.data.role === 'me';
+
   const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const isStandalone = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
   const pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
@@ -96,8 +105,9 @@
     if (!key && hash.get('me')) key = hash.get('me');
     if (key) {
       storeSet(KEY_STORE, key);
+      storeSet(ROLE_STORE, 'me');
       url.searchParams.delete('me');
-      history.replaceState(null, '', url.pathname + (url.search || '') );
+      history.replaceState(null, '', url.pathname + (url.search || ''));
     }
     return key || storeGet(KEY_STORE);
   }
@@ -122,44 +132,54 @@
     }
 
     if (S.key && S.data.role !== 'me') {
-      // Saved key doesn't work anymore: fall back to her view.
+      // The saved key doesn't work anymore.
       storeDel(KEY_STORE);
       S.key = null;
+      if (storeGet(ROLE_STORE) === 'me') storeDel(ROLE_STORE);
     }
-    if (S.key) document.getElementById('manifest-link').href = '/api/manifest?me=' + encodeURIComponent(S.key);
+    setManifest();
+
+    const role = storeGet(ROLE_STORE);
+    if (role === 'me' && S.key) S.view = S.tab;
+    else if (role === 'her') S.view = 'home';
+    else S.view = 'login';
 
     await refreshPushState();
 
-    if (openId) {
+    if (openId && S.view === 'home') {
       const m = S.data.messages.find((x) => x.id === openId);
       if (m) return openLetter(m, { animate: false });
     }
     render();
 
     document.addEventListener('visibilitychange', async () => {
-      if (document.visibilityState === 'visible' && (S.view === 'home' || S.view === 'letters')) {
+      if (document.visibilityState === 'visible' && ['home', 'letters', 'login', 'category'].includes(S.view)) {
         try { await load(); render(); } catch {}
       }
     });
+  }
+
+  function setManifest() {
+    document.getElementById('manifest-link').href = S.key ? '/api/manifest?me=' + encodeURIComponent(S.key) : '/api/manifest';
   }
 
   function handleOpenUrl(url) {
     const id = new URL(url, location.origin).searchParams.get('open');
     load().then(() => {
       const m = id && S.data.messages.find((x) => x.id === id);
-      if (m) openLetter(m, { animate: false }); else render();
+      if (m && !isWriter()) { storeSet(ROLE_STORE, 'her'); openLetter(m, { animate: false }); } else render();
     }).catch(() => {});
   }
 
   async function load() {
     S.data = await api('/api/state');
-    if (S.data.role === 'me' && !S.draft) S.draft = newDraft();
+    if (isWriter() && !S.draft) S.draft = newDraft();
     updateBadge();
   }
 
   function updateBadge() {
     if (!S.data || S.data.role !== 'her') return;
-    const unread = S.data.messages.filter((m) => !m.openedAt).length;
+    const unread = dailyLetters().filter((m) => !m.openedAt).length;
     try {
       if (unread && navigator.setAppBadge) navigator.setAppBadge(unread);
       else if (navigator.clearAppBadge) navigator.clearAppBadge();
@@ -200,14 +220,15 @@
   function notifyCardHTML(forHer) {
     if (S.pushOn) return '';
     if (isIOS() && !isStandalone()) {
+      if (forHer) return '';
       return `<div class="card notice"><div class="ico">📲</div><div>
-        <p><b>${forHer ? 'Get a notification when a new letter arrives:' : 'To get notifications on this phone:'}</b></p>
+        <p><b>To get notifications on this phone:</b></p>
         <p>Tap the <b>Share</b> button <span aria-hidden="true">⬆️</span> at the bottom of Safari, choose <b>Add to Home Screen</b>, then open <b>BEBE</b> from your home screen.</p>
       </div></div>`;
     }
     if (!pushSupported()) return '';
     if (Notification.permission === 'denied') {
-      return `<div class="card notice"><div class="ico">🔕</div><div><p>Notifications are turned off for BEBE APP. You can turn them on in your phone’s Settings.</p></div></div>`;
+      return forHer ? '' : `<div class="card notice"><div class="ico">🔕</div><div><p>Notifications are turned off for BEBE APP. You can turn them on in your phone’s Settings.</p></div></div>`;
     }
     return `<div class="card notice"><div class="ico">🔔</div><div>
       <p><b>${forHer ? 'Want to know the moment a new letter arrives?' : 'Get notified on this phone'}</b></p>
@@ -218,32 +239,136 @@
   /* ---------------- rendering ---------------- */
   function render() {
     window.scrollTo(0, 0);
+    clearInterval(countdownTimer);
     if (!S.data) return;
+    if (S.view === 'login') return renderLogin();
+    if (S.view === 'pin') return renderPin();
     if (S.view === 'letter' && S.letter) return renderLetter();
-    if (S.data.role === 'me' && !S.previewHer) return renderWriter();
+    if (S.view === 'category' && S.cat) return renderCategory();
+    if (isWriter() && !S.previewHer) return renderWriter();
     return renderHerHome();
   }
 
   function header(right = '') {
     return `<header class="top"><div class="logo" id="logo">♥</div><div class="brand">BEBE APP</div><div class="spacer"></div>${right}</header>`;
   }
+  const switchBtn = () => `<button class="icon-btn" data-act="switch" aria-label="Switch who’s using the app" title="Switch">⇄</button>`;
+
+  function faceHTML(photo, fallback) {
+    return photo
+      ? `<div class="face"><img src="/api/photos/${esc(photo)}" alt=""></div>`
+      : `<div class="face empty-face">${fallback}</div>`;
+  }
+
+  /* ----- login ----- */
+  function renderLogin() {
+    const d = S.data;
+    app.innerHTML = `<section class="login">
+      <div class="login-logo">♥</div>
+      <div class="brand big">BEBE APP</div>
+      <p class="login-sub">Who’s here?</p>
+      <button class="who" data-act="pick-her">
+        ${faceHTML(d.herPhoto, '💗')}
+        <span class="who-name">Yo my BEBE</span>
+      </button>
+      <button class="who" data-act="pick-me">
+        ${faceHTML(d.myPhoto, '💌')}
+        <span class="who-name">IM YO BEBE</span>
+      </button>
+    </section>`;
+  }
+
+  function renderPin(error = '') {
+    const d = S.data;
+    const dots = [0, 1, 2, 3].map((i) => `<span class="dot ${i < S.pin.length ? 'on' : ''}"></span>`).join('');
+    const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', '⌫'];
+    app.innerHTML = `<button class="back" data-act="to-login">‹ Back</button>
+      <section class="login pin-screen">
+        ${faceHTML(d.myPhoto, '💌')}
+        <div class="brand big">IM YO BEBE</div>
+        ${d.hasPin ? `<p class="login-sub">Enter your PIN</p>
+          <div class="dots ${error ? 'shake' : ''}">${dots}</div>
+          <p class="pin-error">${esc(error)}</p>
+          <div class="keypad">${keys.map((k) => k === '' ? '<span></span>' : `<button class="key" data-act="pin-key" data-k="${k}" aria-label="${k === '⌫' ? 'Delete' : k}">${k}</button>`).join('')}</div>`
+        : `<div class="card" style="text-align:left;margin-top:16px"><p class="h3">No PIN yet</p><p class="muted">Open your private writer link on your phone, then set your PIN under <b>Settings</b>.</p></div>`}
+      </section>`;
+  }
+
+  async function pinKey(k) {
+    if (k === '⌫') S.pin = S.pin.slice(0, -1);
+    else if (S.pin.length < 4) S.pin += k;
+    renderPin();
+    if (S.pin.length !== 4) return;
+    const pin = S.pin;
+    S.pin = '';
+    try {
+      const r = await api('/api/login', { method: 'POST', json: { pin } });
+      S.key = r.key;
+      storeSet(KEY_STORE, r.key);
+      storeSet(ROLE_STORE, 'me');
+      setManifest();
+      await load();
+      S.draft = newDraft();
+      S.tab = 'write'; S.view = 'write';
+      render();
+      toast('Welcome back 💗');
+    } catch (e) {
+      renderPin(e.message);
+    }
+  }
+
+  async function switchUser() {
+    if (isWriter() && !S.data.hasPin) {
+      S.tab = 'settings'; S.view = 'settings'; render();
+      return toast('Set your PIN first so you can log back in');
+    }
+    if (S.key) {
+      // Log out of the writer side on this phone.
+      S.key = null;
+      storeDel(KEY_STORE);
+      setManifest();
+    }
+    storeDel(ROLE_STORE);
+    S.previewHer = false; S.letter = null; S.cat = null; S.draft = null;
+    try { await load(); } catch {}
+    S.view = 'login';
+    render();
+  }
 
   /* ----- her home ----- */
   let countdownTimer;
   function herMessages() {
-    if (S.data.role === 'her') return S.data.messages;
     const now = Date.now();
-    return S.data.messages.filter((m) => m.unlockAt <= now).sort((a, b) => b.unlockAt - a.unlockAt);
+    return dailyLetters().filter((m) => m.unlockAt <= now).sort((a, b) => b.unlockAt - a.unlockAt);
   }
   function herNextUnlock() {
     if (S.data.role === 'her') return S.data.nextUnlockAt;
     if (!S.data.showCountdown) return null;
-    const future = S.data.messages.filter((m) => m.unlockAt > Date.now()).map((m) => m.unlockAt);
+    const future = dailyLetters().filter((m) => m.unlockAt > Date.now()).map((m) => m.unlockAt);
     return future.length ? Math.min(...future) : null;
   }
 
+  function letterItem(m, back) {
+    return `<button class="letter-item ${m.openedAt ? '' : 'unread'}" data-act="open" data-id="${m.id}" data-back="${back}">
+      <div class="mini-env"></div>
+      <div class="meta"><div class="t">${esc(letterTitle(m))}</div>${back === 'home' ? `<div class="d">${esc(fmtDay(m.unlockAt))}</div>` : ''}</div>
+      <div class="icons">${icons(m)}</div>
+    </button>`;
+  }
+
+  function openWhenHTML() {
+    const cats = S.data.categories || [];
+    if (!cats.length) return '';
+    return `<h2 class="section-title">Open When…</h2>
+      <div class="ow-grid">${cats.map((c) => {
+        const n = catLetters(c.id).length;
+        return `<button class="ow-tile" data-act="open-cat" data-id="${c.id}">
+          <span class="em">${esc(c.emoji)}</span><span class="nm">${esc(c.name)}</span>
+          <span class="ct">${n ? `${n} letter${n === 1 ? '' : 's'}` : 'Coming soon'}</span></button>`;
+      }).join('')}</div>`;
+  }
+
   function renderHerHome() {
-    clearInterval(countdownTimer);
     const msgs = herMessages();
     const unread = msgs.filter((m) => !m.openedAt);
     const newest = unread[0];
@@ -252,8 +377,8 @@
 
     let html = '';
     if (S.previewHer) html += `<div class="preview-bar"><span>👀 Previewing what she sees</span><button data-act="end-preview">Done</button></div>`;
-    html += header();
-    html += `<section class="hello"><p class="hi">Hi ${esc(name)} 💕</p>
+    html += header(S.previewHer ? '' : switchBtn());
+    html += `<section class="hello">${S.data.herPhoto ? `<div class="hello-face">${faceHTML(S.data.herPhoto, '')}</div>` : ''}<p class="hi">Hi ${esc(name)} 💕</p>
       <p class="sub">${newest ? (unread.length > 1 ? `You have ${unread.length} new letters` : 'You have a new letter') : msgs.length ? 'Every letter is yours to keep.' : 'Something sweet is on its way.'}</p></section>`;
 
     if (newest) {
@@ -275,16 +400,13 @@
 
     if (S.data.role === 'her') html += notifyCardHTML(true);
 
+    html += openWhenHTML();
+
     html += `<h2 class="section-title">Your letters</h2>`;
     if (!msgs.length) {
       html += `<div class="card empty"><span class="big">💌</span>No letters yet.<br>When one arrives, it will show up right here.</div>`;
     } else {
-      html += `<div class="letter-list">` + msgs.map((m) => `
-        <button class="letter-item ${m.openedAt ? '' : 'unread'}" data-act="open" data-id="${m.id}">
-          <div class="mini-env"></div>
-          <div class="meta"><div class="t">${esc(letterTitle(m))}</div><div class="d">${esc(fmtDay(m.unlockAt))}</div></div>
-          <div class="icons">${icons(m)}</div>
-        </button>`).join('') + `</div>`;
+      html += `<div class="letter-list">` + msgs.map((m) => letterItem(m, 'home')).join('') + `</div>`;
     }
     app.innerHTML = html;
 
@@ -302,6 +424,20 @@
     }
   }
 
+  function renderCategory() {
+    const c = catById(S.cat);
+    if (!c) { S.view = 'home'; return render(); }
+    const letters = catLetters(c.id);
+    let html = '';
+    if (S.previewHer) html += `<div class="preview-bar"><span>👀 Previewing what she sees</span><button data-act="end-preview">Done</button></div>`;
+    html += `<button class="back" data-act="cat-back">‹ Back</button>
+      <section class="cat-head"><div class="cat-em">${esc(c.emoji)}</div><p class="cat-kicker">Open When…</p><h1 class="cat-name">${esc(c.name)}</h1></section>`;
+    html += letters.length
+      ? `<div class="letter-list">${letters.map((m) => letterItem(m, 'category')).join('')}</div>`
+      : `<div class="card empty"><span class="big">💗</span>Letters are coming soon.</div>`;
+    app.innerHTML = html;
+  }
+
   function countdownText(t) {
     let s = Math.max(0, Math.floor((t - Date.now()) / 1000));
     const d = Math.floor(s / 86400); s -= d * 86400;
@@ -315,7 +451,7 @@
   /* ----- a letter ----- */
   function openLetter(m, { animate = true, back } = {}) {
     S.letter = m;
-    S.letterBack = back || (S.data.role === 'me' && !S.previewHer ? S.tab : 'home');
+    S.letterBack = back || (isWriter() && !S.previewHer ? S.tab : 'home');
     S.view = 'letter';
     render();
     if (animate) hearts();
@@ -355,15 +491,15 @@
   }
 
   function renderLetter() {
-    clearInterval(countdownTimer);
     const m = S.letter;
     const photos = m.photos || [];
+    const cat = m.categoryId && catById(m.categoryId);
     let html = '';
     if (S.previewHer || m._draft) html += `<div class="preview-bar"><span>👀 ${m._draft ? 'Preview of your letter' : 'Previewing what she sees'}</span><button data-act="letter-back">Done</button></div>`;
     else html += `<button class="back" data-act="letter-back">‹ Back</button>`;
 
     html += `<article class="paper">
-      <p class="date">${esc(fmtDay(m.unlockAt || Date.now()))}</p>
+      <p class="date">${cat ? `${esc(cat.emoji)} Open When… ${esc(cat.name)}` : esc(fmtDay(m.unlockAt || Date.now()))}</p>
       ${m.title ? `<h2>${esc(m.title)}</h2>` : ''}
       ${m.body && m.body.trim() ? `<div class="body">${esc(m.body.trim())}</div>` : ''}
       ${m.verse ? `<div class="scripture"><div class="verse">${esc(m.verse)}</div>${m.verseRef ? `<div class="ref">${esc(m.verseRef)}</div>` : ''}</div>` : ''}
@@ -390,9 +526,9 @@
   }
 
   /* ---------------- writer ---------------- */
-  function newDraft() {
-    return { id: null, title: '', body: '', verse: '', verseRef: '', photos: [], link: '',
-      showVerse: false, showPhotos: false, showLink: false,
+  function newDraft(categoryId = null) {
+    return { id: null, categoryId, title: '', body: '', verse: '', verseRef: '', photos: [], link: '',
+      showVerse: !!categoryId, showPhotos: false, showLink: false,
       when: 'tomorrow', tomorrowTime: '08:00', custom: defaultCustom() };
   }
   function defaultCustom() {
@@ -405,6 +541,7 @@
     return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
   }
   function draftUnlockAt(d) {
+    if (d.categoryId) return Date.now();
     if (d.when === 'now') return Date.now();
     if (d.when === 'tomorrow') {
       const [h, m] = (d.tomorrowTime || '08:00').split(':').map(Number);
@@ -416,26 +553,44 @@
   }
 
   function renderWriter() {
-    clearInterval(countdownTimer);
-    const tabs = `<nav class="tabs">
+    const tabs = `<nav class="tabs four">
       <button class="${S.tab === 'write' ? 'on' : ''}" data-tab="write">${S.draft && S.draft.id ? 'Edit' : 'Write'}</button>
       <button class="${S.tab === 'letters' ? 'on' : ''}" data-tab="letters">Letters</button>
+      <button class="${S.tab === 'openwhen' ? 'on' : ''}" data-tab="openwhen">Open When</button>
       <button class="${S.tab === 'settings' ? 'on' : ''}" data-tab="settings">Settings</button></nav>`;
     let body = '';
     if (S.tab === 'write') body = writeHTML();
     if (S.tab === 'letters') body = lettersHTML();
+    if (S.tab === 'openwhen') body = openWhenAdminHTML();
     if (S.tab === 'settings') body = settingsHTML();
-    app.innerHTML = header('<span class="pill">Writer</span>') + tabs + body;
+    const pinNote = !S.data.hasPin && S.tab !== 'settings'
+      ? `<div class="card notice"><div class="ico">🔐</div><div><p><b>Set your 4-digit PIN</b> so you can get into “IM YO BEBE” from the login screen.</p><button class="btn small" data-tab="settings">Set PIN</button></div></div>` : '';
+    app.innerHTML = header(`<span class="pill">Writer</span>${switchBtn()}`) + tabs + pinNote + body;
     if (S.tab === 'write') bindWrite();
   }
 
   function writeHTML() {
     const d = S.draft;
     const name = esc(S.data.herName || 'Bebe');
+    const cats = S.data.categories || [];
+    const dest = `<div class="field"><label for="f-dest">Where should this letter go?</label>
+      <select id="f-dest" class="input">
+        <option value="" ${!d.categoryId ? 'selected' : ''}>📅 Daily letter (unlocks on a day you pick)</option>
+        ${cats.length ? `<optgroup label="Open When…">${cats.map((c) => `<option value="${c.id}" ${d.categoryId === c.id ? 'selected' : ''}>${esc(c.emoji)} ${esc(c.name)}</option>`).join('')}</optgroup>` : ''}
+      </select></div>`;
+    const when = d.categoryId ? `<p class="muted" style="margin:4px 2px 0">💌 Open When letters are always there for her to open. No notification is sent.</p>` : `
+      <div class="field"><span class="label">When should she get it?</span>
+        <div class="when">
+          <label class="when-opt ${d.when === 'tomorrow' ? 'on' : ''}"><input type="radio" name="when" value="tomorrow" ${d.when === 'tomorrow' ? 'checked' : ''}> Tomorrow at <input type="time" class="sm" id="f-ttime" value="${esc(d.tomorrowTime)}"></label>
+          <label class="when-opt ${d.when === 'custom' ? 'on' : ''}"><input type="radio" name="when" value="custom" ${d.when === 'custom' ? 'checked' : ''}> Pick a day <input type="datetime-local" class="sm" id="f-custom" value="${esc(d.custom)}"></label>
+          <label class="when-opt ${d.when === 'now' ? 'on' : ''}"><input type="radio" name="when" value="now" ${d.when === 'now' ? 'checked' : ''}> Right now</label>
+        </div></div>`;
+    const saveLabel = d.categoryId ? (d.id ? 'Save changes 💌' : 'Add to Open When 💌') : d.when === 'now' ? 'Send now 💌' : d.id ? 'Save changes 💌' : 'Schedule 💌';
     return `
       ${d.id ? `<div class="card notice"><div class="ico">✏️</div><div><p><b>Editing a letter.</b></p><button class="btn small ghost" data-act="new-draft">Start a new one instead</button></div></div>` : ''}
+      ${dest}
       <div class="field"><label for="f-title">Title <span class="hint">(optional)</span></label>
-        <input id="f-title" class="input" maxlength="200" placeholder="Good morning, beautiful" value="${esc(d.title)}"></div>
+        <input id="f-title" class="input" maxlength="200" placeholder="${d.categoryId ? 'You are chosen' : 'Good morning, beautiful'}" value="${esc(d.title)}"></div>
       <div class="field"><label for="f-body">Your message to ${name}</label>
         <textarea id="f-body" class="textarea" placeholder="Write from the heart…">${esc(d.body)}</textarea></div>
 
@@ -457,16 +612,11 @@
         <input id="f-link" class="input" inputmode="url" placeholder="Paste a Spotify, Apple Music or YouTube link" value="${esc(d.link)}">
         <p class="muted" style="margin-top:8px">Spotify, Apple Music and YouTube links play right inside the letter.</p></div>` : ''}
 
-      <div class="field"><span class="label">When should she get it?</span>
-        <div class="when">
-          <label class="when-opt ${d.when === 'tomorrow' ? 'on' : ''}"><input type="radio" name="when" value="tomorrow" ${d.when === 'tomorrow' ? 'checked' : ''}> Tomorrow at <input type="time" class="sm" id="f-ttime" value="${esc(d.tomorrowTime)}"></label>
-          <label class="when-opt ${d.when === 'custom' ? 'on' : ''}"><input type="radio" name="when" value="custom" ${d.when === 'custom' ? 'checked' : ''}> Pick a day <input type="datetime-local" class="sm" id="f-custom" value="${esc(d.custom)}"></label>
-          <label class="when-opt ${d.when === 'now' ? 'on' : ''}"><input type="radio" name="when" value="now" ${d.when === 'now' ? 'checked' : ''}> Right now</label>
-        </div></div>
+      ${when}
 
       <div class="row" style="margin-top:18px">
         <button class="btn ghost" data-act="preview-draft">Preview</button>
-        <button class="btn" data-act="save" id="save-btn">${d.when === 'now' ? 'Send now 💌' : d.id ? 'Save changes 💌' : 'Schedule 💌'}</button>
+        <button class="btn" data-act="save" id="save-btn">${saveLabel}</button>
       </div>`;
   }
 
@@ -479,7 +629,9 @@
 
   function syncDraft() {
     const d = S.draft;
+    if (!d) return;
     const v = (id) => { const el = document.getElementById(id); return el ? el.value : null; };
+    if (v('f-dest') !== null) d.categoryId = v('f-dest') || null;
     if (v('f-title') !== null) d.title = v('f-title');
     if (v('f-body') !== null) d.body = v('f-body');
     if (v('f-verse') !== null) d.verse = v('f-verse');
@@ -493,6 +645,7 @@
 
   function bindWrite() {
     $$('input[name=when]').forEach((r) => r.addEventListener('change', () => { syncDraft(); renderWriterKeepScroll(); }));
+    const dest = $('#f-dest'); if (dest) dest.addEventListener('change', () => { syncDraft(); renderWriterKeepScroll(); });
     const tt = $('#f-ttime'); if (tt) tt.addEventListener('focus', () => { const r = $('input[value=tomorrow]'); if (!r.checked) { r.checked = true; syncDraft(); } });
     const cu = $('#f-custom'); if (cu) cu.addEventListener('focus', () => { const r = $('input[value=custom]'); if (!r.checked) { r.checked = true; syncDraft(); } });
     const fp = $('#f-photos');
@@ -505,8 +658,7 @@
     window.scrollTo(0, y);
   }
 
-  async function shrinkImage(file) {
-    const MAX = 1800;
+  async function shrinkImage(file, MAX = 1800) {
     let bmp;
     try { bmp = await createImageBitmap(file); } catch {
       bmp = await new Promise((res, rej) => { const img = new Image(); img.onload = () => res(img); img.onerror = rej; img.src = URL.createObjectURL(file); });
@@ -519,21 +671,22 @@
     return await new Promise((res) => c.toBlob(res, 'image/jpeg', 0.86));
   }
 
+  async function uploadOne(file, max) {
+    const blob = await shrinkImage(file, max);
+    const res = await fetch('/api/photos', { method: 'POST', headers: { 'x-bebe-key': S.key, 'content-type': 'image/jpeg' }, body: blob });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error);
+    return data.id;
+  }
+
   async function uploadPhotos(files) {
     syncDraft();
     S.uploading = (S.uploading || 0) + files.length;
     const refresh = () => { const t = $('#thumbs'); if (t) t.innerHTML = thumbsHTML(); };
     refresh();
     for (const f of files) {
-      try {
-        const blob = await shrinkImage(f);
-        const res = await fetch('/api/photos', { method: 'POST', headers: { 'x-bebe-key': S.key, 'content-type': 'image/jpeg' }, body: blob });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error);
-        S.draft.photos.push(data.id);
-      } catch (e) {
-        toast('One photo didn’t upload. Try again?');
-      }
+      try { S.draft.photos.push(await uploadOne(f)); }
+      catch { toast('One photo didn’t upload. Try again?'); }
       S.uploading--;
       refresh();
     }
@@ -547,22 +700,24 @@
     }
     if (S.uploading) return toast('Photos are still uploading…');
     const unlockAt = draftUnlockAt(d);
-    if (d.when === 'custom' && unlockAt < Date.now() - 60000) {
+    if (!d.categoryId && d.when === 'custom' && unlockAt < Date.now() - 60000) {
       if (!confirm('That time has already passed, so she’ll get it right away. Send it now?')) return;
     }
     const payload = {
       title: d.title, body: d.body,
       verse: d.showVerse ? d.verse : '', verseRef: d.showVerse ? d.verseRef : '',
       photos: d.showPhotos ? d.photos : [], link: d.showLink ? d.link : '',
-      unlockAt,
+      unlockAt, categoryId: d.categoryId,
     };
     const btn = $('#save-btn'); if (btn) btn.disabled = true;
     try {
       if (d.id) await api(`/api/messages/${d.id}`, { method: 'PUT', json: payload });
       else await api('/api/messages', { method: 'POST', json: payload });
-      toast(unlockAt <= Date.now() + 1000 ? 'Sent! She can open it now 💌' : `Scheduled for ${relDay(unlockAt)} 💌`);
+      const cat = d.categoryId && catById(d.categoryId);
+      toast(cat ? `Saved to ${cat.emoji} ${cat.name}` : unlockAt <= Date.now() + 1000 ? 'Sent! She can open it now 💌' : `Scheduled for ${relDay(unlockAt)} 💌`);
       S.draft = newDraft();
-      S.tab = 'letters';
+      S.tab = cat ? 'openwhen' : 'letters';
+      S.view = S.tab;
       await load();
       render();
     } catch (e) {
@@ -574,38 +729,80 @@
   function editLetter(m) {
     const future = m.unlockAt > Date.now();
     S.draft = {
-      id: m.id, title: m.title, body: m.body, verse: m.verse, verseRef: m.verseRef, photos: [...m.photos], link: m.link,
+      id: m.id, categoryId: m.categoryId || null, title: m.title, body: m.body, verse: m.verse, verseRef: m.verseRef, photos: [...m.photos], link: m.link,
       showVerse: !!(m.verse || m.verseRef), showPhotos: m.photos.length > 0, showLink: !!m.link,
-      when: 'custom', tomorrowTime: '08:00', custom: toLocalInput(new Date(future ? m.unlockAt : m.unlockAt)),
+      when: 'custom', tomorrowTime: '08:00', custom: toLocalInput(new Date(m.unlockAt)),
     };
-    S.tab = 'write';
+    S.tab = 'write'; S.view = 'write';
     render();
-    if (!future) toast('Already delivered. Changes show up for her right away.');
+    if (!future && !m.categoryId) toast('Already delivered. Changes show up for her right away.');
+  }
+
+  function writerItem(m, { showStatus = true } = {}) {
+    const now = Date.now();
+    let status = '';
+    if (showStatus) {
+      if (m.unlockAt > now) status = `<span class="status sched">⏳ ${esc(relDay(m.unlockAt))}</span>`;
+      else if (m.openedAt) status = `<span class="status open">✓ Opened ${esc(relDay(m.openedAt))}</span>`;
+      else status = `<span class="status wait">Delivered · not opened yet</span>`;
+    } else if (m.openedAt) status = `<span class="status open">✓ She’s read it</span>`;
+    return `<div class="w-item">
+      <div class="t">${esc(letterTitle(m))}</div>
+      <div class="s">${status}<span>${icons(m)}</span></div>
+      <div class="actions">
+        <button class="btn small ghost" data-act="view" data-id="${m.id}">View</button>
+        <button class="btn small ghost" data-act="edit" data-id="${m.id}">Edit</button>
+        <button class="btn small danger" data-act="delete" data-id="${m.id}">Delete</button>
+      </div></div>`;
   }
 
   function lettersHTML() {
     const now = Date.now();
-    const msgs = S.data.messages;
+    const msgs = dailyLetters();
     const upcoming = msgs.filter((m) => m.unlockAt > now).sort((a, b) => a.unlockAt - b.unlockAt);
     const sent = msgs.filter((m) => m.unlockAt <= now).sort((a, b) => b.unlockAt - a.unlockAt);
-    const item = (m) => {
-      let status;
-      if (m.unlockAt > now) status = `<span class="status sched">⏳ ${esc(relDay(m.unlockAt))}</span>`;
-      else if (m.openedAt) status = `<span class="status open">✓ Opened ${esc(relDay(m.openedAt))}</span>`;
-      else status = `<span class="status wait">Delivered · not opened yet</span>`;
-      return `<div class="w-item">
-        <div class="t">${esc(letterTitle(m))}</div>
-        <div class="s">${status}<span>${icons(m)}</span></div>
-        <div class="actions">
-          <button class="btn small ghost" data-act="view" data-id="${m.id}">View</button>
-          <button class="btn small ghost" data-act="edit" data-id="${m.id}">Edit</button>
-          <button class="btn small danger" data-act="delete" data-id="${m.id}">Delete</button>
-        </div></div>`;
-    };
     let html = `<h2 class="section-title" style="margin-top:4px">Coming up</h2>`;
-    html += upcoming.length ? upcoming.map(item).join('') : `<div class="card empty">Nothing scheduled.<br><button class="btn small" style="margin-top:12px" data-tab="write">Write one 💌</button></div>`;
+    html += upcoming.length ? upcoming.map((m) => writerItem(m)).join('') : `<div class="card empty">Nothing scheduled.<br><button class="btn small" style="margin-top:12px" data-tab="write">Write one 💌</button></div>`;
     html += `<h2 class="section-title">Delivered</h2>`;
-    html += sent.length ? sent.map(item).join('') : `<div class="card empty">No letters delivered yet.</div>`;
+    html += sent.length ? sent.map((m) => writerItem(m)).join('') : `<div class="card empty">No letters delivered yet.</div>`;
+    return html;
+  }
+
+  function openWhenAdminHTML() {
+    const cats = S.data.categories || [];
+    let html = `<p class="muted" style="margin:0 4px 14px">Letters she can open any time, grouped into sections. She sees these under <b>Open When…</b></p>`;
+    html += cats.map((c, i) => {
+      const letters = catLetters(c.id);
+      const editing = S.editingCat === c.id;
+      return `<div class="card ow-admin">
+        ${editing ? `<div class="cat-edit">
+            <input class="input emoji-in" id="ce-emoji" maxlength="8" value="${esc(c.emoji)}" aria-label="Emoji">
+            <input class="input" id="ce-name" maxlength="80" value="${esc(c.name)}" aria-label="Section name">
+          </div>
+          <div class="actions" style="margin-top:10px">
+            <button class="btn small" data-act="cat-save" data-id="${c.id}">Save</button>
+            <button class="btn small ghost" data-act="cat-cancel">Cancel</button>
+            <button class="btn small danger" data-act="cat-delete" data-id="${c.id}">Delete section</button>
+          </div>`
+        : `<div class="ow-admin-head">
+            <span class="em">${esc(c.emoji)}</span><span class="nm">${esc(c.name)}</span>
+            <span class="ow-ctrl">
+              <button class="icon-btn sm" data-act="cat-move" data-id="${c.id}" data-dir="-1" ${i === 0 ? 'disabled' : ''} aria-label="Move up">↑</button>
+              <button class="icon-btn sm" data-act="cat-move" data-id="${c.id}" data-dir="1" ${i === cats.length - 1 ? 'disabled' : ''} aria-label="Move down">↓</button>
+              <button class="icon-btn sm" data-act="cat-edit" data-id="${c.id}" aria-label="Rename">✏️</button>
+            </span></div>`}
+        <div class="ow-letters">${letters.length ? letters.map((m) => writerItem(m, { showStatus: false })).join('') : '<p class="muted" style="margin:6px 2px 10px">No letters here yet.</p>'}</div>
+        <button class="btn small" data-act="cat-add-letter" data-id="${c.id}">＋ Add a letter</button>
+      </div>`;
+    }).join('');
+    html += `<div class="card">
+      <div class="h3">New section</div>
+      <div class="cat-edit" style="margin-top:8px">
+        <input class="input emoji-in" id="nc-emoji" maxlength="8" placeholder="💌" aria-label="Emoji">
+        <input class="input" id="nc-name" maxlength="80" placeholder="When you miss me" aria-label="Section name">
+      </div>
+      <button class="btn small" style="margin-top:10px" data-act="cat-new">Add section</button>
+    </div>`;
     return html;
   }
 
@@ -613,6 +810,24 @@
     const d = S.data;
     const herLink = location.origin + '/';
     return `
+      <div class="card">
+        <div class="h3">${d.hasPin ? 'Your PIN' : '🔐 Set your PIN'}</div>
+        <p class="muted">${d.hasPin ? 'You use this to get into “IM YO BEBE” from the login screen. Change it any time.' : 'Pick 4 numbers. You’ll use them to get into “IM YO BEBE” from the login screen.'}</p>
+        <div class="copy-line"><input id="s-pin" class="input" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" placeholder="••••" autocomplete="off"><button class="btn small" data-act="save-pin">${d.hasPin ? 'Change' : 'Save'}</button></div>
+      </div>
+      <div class="card">
+        <div class="h3">Login screen pictures</div>
+        <p class="muted">Shown on the “Who’s here?” screen.</p>
+        <div class="faces-row">
+          <div class="face-set">${faceHTML(d.herPhoto, '💗')}<span class="who-name sm">Yo my BEBE</span>
+            <button class="btn small ghost" data-act="pick-face" data-which="herPhoto">${d.herPhoto ? 'Change' : 'Add photo'}</button>
+            ${d.herPhoto ? `<button class="link-x" data-act="rm-face" data-which="herPhoto">Remove</button>` : ''}</div>
+          <div class="face-set">${faceHTML(d.myPhoto, '💌')}<span class="who-name sm">IM YO BEBE</span>
+            <button class="btn small ghost" data-act="pick-face" data-which="myPhoto">${d.myPhoto ? 'Change' : 'Add photo'}</button>
+            ${d.myPhoto ? `<button class="link-x" data-act="rm-face" data-which="myPhoto">Remove</button>` : ''}</div>
+        </div>
+        <input id="face-file" type="file" accept="image/*" hidden>
+      </div>
       <div class="card">
         <div class="field" style="margin:0"><label for="s-name">What should the app call her?</label>
           <div class="copy-line" style="margin:0"><input id="s-name" class="input" maxlength="60" value="${esc(d.herName)}"><button class="btn small" data-act="save-name">Save</button></div></div>
@@ -623,7 +838,7 @@
       </div>
       <div class="card">
         <div class="h3">Her link</div>
-        <p class="muted">Send her this. She opens it on her iPhone, then adds it to her Home Screen so she gets notifications.</p>
+        <p class="muted">Send her this, and she taps <b>Yo my BEBE</b>.</p>
         <div class="copy-line"><input class="input" readonly value="${esc(herLink)}"><button class="btn small" data-act="copy" data-text="${esc(herLink)}">Copy</button></div>
         <p class="muted" style="margin-top:10px">${d.herDevices ? `🔔 Notifications are on for ${d.herDevices === 1 ? 'her phone' : d.herDevices + ' of her devices'}.` : '🔕 She hasn’t turned on notifications yet.'}</p>
         ${d.herDevices ? `<button class="btn small ghost" style="margin-top:10px" data-act="test-her">Send her a test notification</button>` : ''}
@@ -642,41 +857,70 @@
   }
 
   /* ---------------- events ---------------- */
+  let faceTarget = null;
+
   document.addEventListener('click', async (e) => {
     const tabBtn = e.target.closest('[data-tab]');
     if (tabBtn) {
-      if (S.tab === 'write' && S.view !== 'letter') syncDraft();
-      S.tab = tabBtn.dataset.tab; S.view = S.tab; render(); return;
+      if (S.tab === 'write' && S.view === 'write') syncDraft();
+      S.tab = tabBtn.dataset.tab; S.view = S.tab; S.editingCat = null; render(); return;
     }
     const el = e.target.closest('[data-act]');
-    if (!el) return;
+    if (!el || el.disabled) return;
     const act = el.dataset.act;
     const findMsg = () => S.data.messages.find((m) => m.id === el.dataset.id);
 
     switch (act) {
+      // login
+      case 'pick-her':
+        if (S.key && isWriter() && !S.data.hasPin) {
+          S.tab = 'settings'; S.view = 'settings'; render();
+          toast('Set your PIN first so you can log back in');
+          break;
+        }
+        if (S.key) { S.key = null; storeDel(KEY_STORE); setManifest(); try { await load(); } catch {} }
+        storeSet(ROLE_STORE, 'her');
+        S.view = 'home';
+        await refreshPushState();
+        render();
+        break;
+      case 'pick-me':
+        if (S.key && isWriter()) { storeSet(ROLE_STORE, 'me'); S.tab = 'write'; S.view = 'write'; render(); }
+        else { S.pin = ''; S.view = 'pin'; render(); }
+        break;
+      case 'pin-key': pinKey(el.dataset.k); break;
+      case 'to-login': S.pin = ''; S.view = 'login'; render(); break;
+      case 'switch': switchUser(); break;
+
+      // her side
       case 'open-env': {
         const m = findMsg();
         el.classList.add('opening');
-        setTimeout(() => openLetter(m), 1150);
+        setTimeout(() => openLetter(m, { back: 'home' }), 1150);
         break;
       }
-      case 'open': openLetter(findMsg()); break;
-      case 'letter-back':
+      case 'open': openLetter(findMsg(), { back: el.dataset.back || 'home' }); break;
+      case 'open-cat': S.cat = el.dataset.id; S.view = 'category'; render(); break;
+      case 'cat-back': S.cat = null; S.view = isWriter() && !S.previewHer ? S.tab : 'home'; render(); break;
+      case 'letter-back': {
+        const wasDraft = S.letter && S.letter._draft;
         S.view = S.letterBack || 'home';
-        if (S.letter && S.letter._draft) { S.tab = 'write'; S.view = 'write'; }
+        if (wasDraft) { S.tab = 'write'; S.view = 'write'; }
         S.letter = null;
         if (S.data.role === 'her') load().catch(() => {}).finally(render); else render();
         break;
+      }
       case 'zoom': {
         const lb = document.getElementById('lightbox');
         $('img', lb).src = el.src; lb.hidden = false;
         break;
       }
       case 'enable-push':
-        try { if (await enablePush()) { toast('Notifications are on 💗'); if (S.data.role === 'me') await load(); render(); } }
+        try { if (await enablePush()) { toast('Notifications are on 💗'); if (isWriter()) await load(); render(); } }
         catch { toast('Couldn’t turn on notifications. Try again?'); }
         break;
-      // writer
+
+      // writer: composing
       case 'toggle': syncDraft(); S.draft[el.dataset.k] = !S.draft[el.dataset.k]; renderWriterKeepScroll(); break;
       case 'add-photo': $('#f-photos').click(); break;
       case 'rm-photo': syncDraft(); S.draft.photos.splice(Number(el.dataset.i), 1); $('#thumbs').innerHTML = thumbsHTML(); break;
@@ -684,12 +928,12 @@
       case 'preview-draft': {
         syncDraft();
         const d = S.draft;
-        openLetter({ _draft: true, title: d.title, body: d.body, verse: d.showVerse ? d.verse : '', verseRef: d.showVerse ? d.verseRef : '',
+        openLetter({ _draft: true, categoryId: d.categoryId, title: d.title, body: d.body, verse: d.showVerse ? d.verse : '', verseRef: d.showVerse ? d.verseRef : '',
           photos: d.showPhotos ? d.photos : [], link: d.showLink ? d.link : '', unlockAt: draftUnlockAt(d) }, { back: 'write' });
         break;
       }
       case 'save': saveDraft(); break;
-      case 'view': openLetter(findMsg(), { animate: false, back: 'letters' }); break;
+      case 'view': openLetter(findMsg(), { animate: false, back: S.tab }); break;
       case 'edit': editLetter(findMsg()); break;
       case 'delete':
         if (!confirm('Delete this letter? This can’t be undone.')) return;
@@ -698,6 +942,50 @@
           if (S.draft && S.draft.id === el.dataset.id) S.draft = newDraft();
           await load(); render(); toast('Letter deleted');
         } catch (err) { toast(err.message); }
+        break;
+
+      // writer: Open When sections
+      case 'cat-add-letter': S.draft = newDraft(el.dataset.id); S.tab = 'write'; S.view = 'write'; render(); break;
+      case 'cat-edit': S.editingCat = el.dataset.id; renderWriterKeepScroll(); break;
+      case 'cat-cancel': S.editingCat = null; renderWriterKeepScroll(); break;
+      case 'cat-save':
+        try {
+          await api(`/api/categories/${el.dataset.id}`, { method: 'PUT', json: { name: $('#ce-name').value, emoji: $('#ce-emoji').value } });
+          S.editingCat = null; await load(); renderWriterKeepScroll(); toast('Saved 💗');
+        } catch (err) { toast(err.message); }
+        break;
+      case 'cat-move': {
+        const c = catById(el.dataset.id);
+        try { await api(`/api/categories/${c.id}`, { method: 'PUT', json: { name: c.name, emoji: c.emoji, move: Number(el.dataset.dir) } }); await load(); renderWriterKeepScroll(); }
+        catch (err) { toast(err.message); }
+        break;
+      }
+      case 'cat-delete': {
+        const n = catLetters(el.dataset.id).length;
+        if (!confirm(n ? `Delete this section and its ${n} letter${n === 1 ? '' : 's'}? This can’t be undone.` : 'Delete this section?')) return;
+        try { await api(`/api/categories/${el.dataset.id}`, { method: 'DELETE' }); S.editingCat = null; await load(); render(); toast('Section deleted'); }
+        catch (err) { toast(err.message); }
+        break;
+      }
+      case 'cat-new':
+        try {
+          await api('/api/categories', { method: 'POST', json: { name: $('#nc-name').value, emoji: $('#nc-emoji').value } });
+          await load(); renderWriterKeepScroll(); toast('Section added 💗');
+        } catch (err) { toast(err.message); }
+        break;
+
+      // writer: settings
+      case 'save-pin': {
+        const pin = $('#s-pin').value.trim();
+        if (!/^\d{4}$/.test(pin)) return toast('Your PIN needs to be 4 numbers');
+        try { await api('/api/pin', { method: 'POST', json: { pin } }); await load(); render(); toast('PIN saved 🔐'); }
+        catch (err) { toast(err.message); }
+        break;
+      }
+      case 'pick-face': faceTarget = el.dataset.which; $('#face-file').click(); break;
+      case 'rm-face':
+        try { await api('/api/settings', { method: 'POST', json: { [el.dataset.which]: null } }); await load(); renderWriterKeepScroll(); }
+        catch (err) { toast(err.message); }
         break;
       case 'save-name':
         try { await api('/api/settings', { method: 'POST', json: { herName: $('#s-name').value } }); await load(); toast('Saved 💗'); render(); }
@@ -716,7 +1004,7 @@
         } catch (err) { toast(err.message); }
         break;
       case 'preview-her': S.previewHer = true; S.view = 'home'; render(); break;
-      case 'end-preview': S.previewHer = false; S.view = S.tab; render(); break;
+      case 'end-preview': S.previewHer = false; S.cat = null; S.view = S.tab; render(); break;
     }
   });
 
@@ -725,24 +1013,19 @@
       try { await api('/api/settings', { method: 'POST', json: { showCountdown: e.target.checked } }); S.data.showCountdown = e.target.checked; toast('Saved 💗'); }
       catch (err) { toast(err.message); }
     }
+    if (e.target.id === 'face-file' && e.target.files[0] && faceTarget) {
+      const which = faceTarget;
+      toast('Uploading…');
+      try {
+        const id = await uploadOne(e.target.files[0], 900);
+        await api('/api/settings', { method: 'POST', json: { [which]: id } });
+        await load(); renderWriterKeepScroll(); toast('Picture saved 💗');
+      } catch { toast('That picture didn’t upload. Try again?'); }
+      e.target.value = '';
+    }
   });
 
   document.getElementById('lightbox').addEventListener('click', (e) => { e.currentTarget.hidden = true; });
-
-  // Hidden way to turn a phone into the writer: hold the heart logo for 3 seconds and paste your writer link.
-  let holdTimer;
-  document.addEventListener('pointerdown', (e) => {
-    if (!e.target.closest('#logo')) return;
-    holdTimer = setTimeout(() => {
-      const v = prompt('Paste your writer link:');
-      if (!v) return;
-      const m = v.match(/[?#&]me=([^&#\s]+)/);
-      const key = m ? decodeURIComponent(m[1]) : v.trim();
-      storeSet(KEY_STORE, key);
-      location.replace('/');
-    }, 3000);
-  });
-  ['pointerup', 'pointercancel', 'pointerleave'].forEach((t) => document.addEventListener(t, () => clearTimeout(holdTimer)));
 
   init();
 })();
