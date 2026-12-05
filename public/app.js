@@ -269,7 +269,7 @@
       <p class="login-sub">Who’s here?</p>
       <button class="who" data-act="pick-her">
         ${faceHTML(d.herPhoto, '♥')}
-        <span class="who-name">Yo my BEBE</span>
+        <span class="who-name">YO MY BEBE</span>
       </button>
       <button class="who" data-act="pick-me">
         ${faceHTML(d.myPhoto, '♥')}
@@ -820,7 +820,7 @@
         <div class="h3">Login screen pictures</div>
         <p class="muted">Shown on the “Who’s here?” screen.</p>
         <div class="faces-row">
-          <div class="face-set">${faceHTML(d.herPhoto, '♥')}<span class="who-name sm">Yo my BEBE</span>
+          <div class="face-set">${faceHTML(d.herPhoto, '♥')}<span class="who-name sm">YO MY BEBE</span>
             <button class="btn small ghost" data-act="pick-face" data-which="herPhoto">${d.herPhoto ? 'Change' : 'Add photo'}</button>
             ${d.herPhoto ? `<button class="link-x" data-act="rm-face" data-which="herPhoto">Remove</button>` : ''}</div>
           <div class="face-set">${faceHTML(d.myPhoto, '♥')}<span class="who-name sm">IM YO BEBE</span>
@@ -839,7 +839,7 @@
       </div>
       <div class="card">
         <div class="h3">Her link</div>
-        <p class="muted">Send her this, and she taps <b>Yo my BEBE</b>.</p>
+        <p class="muted">Send her this, and she taps <b>YO MY BEBE</b>.</p>
         <div class="copy-line"><input class="input" readonly value="${esc(herLink)}"><button class="btn small" data-act="copy" data-text="${esc(herLink)}">Copy</button></div>
         <p class="muted" style="margin-top:10px">${d.herDevices ? `🔔 Notifications are on for ${d.herDevices === 1 ? 'her phone' : d.herDevices + ' of her devices'}.` : '🔕 She hasn’t turned on notifications yet.'}</p>
         ${d.herDevices ? `<button class="btn small ghost" style="margin-top:10px" data-act="test-her">Send her a test notification</button>` : ''}

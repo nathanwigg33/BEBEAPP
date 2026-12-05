@@ -404,3 +404,69 @@ select.input { appearance: none; -webkit-appearance: none; background: var(--pap
   box-shadow: 0 0 0 1.5px var(--gold-soft), var(--shadow-sm);
 }
 .login-logo { width: 96px; height: 96px; border-radius: 26px; box-shadow: 0 0 0 2px var(--gold-soft), var(--shadow); margin-bottom: 18px; }
+
+/* ---------- more color: rose, peach, plum and gold on wine & ivory ---------- */
+:root {
+  --peach: #eeb39c;
+  --peach-soft: #fbe6da;
+  --plum: #6d3a63;
+  --plum-soft: #efe2ee;
+  --rose-2: #c9707e;
+  --sage-soft: #e5eee3;
+  --gold-2: #d4ab62;
+}
+body { background: linear-gradient(170deg, #f7dfe0 0%, #fbe9e0 28%, #fbf3ec 60%, #f4e9f1 100%) fixed; }
+.bg-hearts {
+  background:
+    radial-gradient(55% 35% at 100% 0%, rgba(201, 112, 126, .28), transparent 70%),
+    radial-gradient(45% 30% at 0% 22%, rgba(238, 179, 156, .30), transparent 70%),
+    radial-gradient(55% 35% at 0% 100%, rgba(109, 58, 99, .16), transparent 70%),
+    radial-gradient(40% 28% at 100% 78%, rgba(212, 171, 98, .20), transparent 70%);
+}
+.brand { background: linear-gradient(90deg, var(--wine), var(--rose-2) 55%, var(--plum)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.hello .hi { background: linear-gradient(90deg, var(--wine), var(--rose-2)); -webkit-background-clip: text; background-clip: text; color: transparent; padding: 0 6px; }
+
+.btn { background: linear-gradient(135deg, #9a3550, var(--wine) 55%, var(--plum)); }
+.btn.ghost, .btn.danger { background: var(--paper); }
+.tabs button.on { background: linear-gradient(135deg, #9a3550, var(--wine) 55%, var(--plum)); }
+.section-title::after { background: linear-gradient(90deg, var(--gold-2), var(--rose-2) 40%, transparent); }
+
+/* login cards */
+.who:nth-of-type(1) { background: linear-gradient(120deg, #fff6f2, #fbe0de 70%, #f8d3cf); border-color: #efcfca; }
+.who:nth-of-type(2) { background: linear-gradient(120deg, #fbf5fa, #efe0ee 70%, #e6d0e5); border-color: #e3d0e2; }
+.who:nth-of-type(2) .who-name { color: var(--plum); }
+.empty-face { background: linear-gradient(150deg, var(--peach-soft), #f1c5c7); color: var(--wine); }
+
+/* envelope in dusty rose */
+.envelope .env-back { background: linear-gradient(160deg, #f1c9c6, #e0a3a6); }
+.envelope .env-front {
+  background:
+    linear-gradient(to top right, #ebb7b5 49.6%, transparent 50%) left bottom / 50.5% 100% no-repeat,
+    linear-gradient(to top left, #e6adac 49.6%, transparent 50%) right bottom / 50.5% 100% no-repeat;
+}
+.envelope .env-flap::before { background: linear-gradient(180deg, #e2a5a8, #d58f96); }
+.envelope .seal { box-shadow: 0 3px 8px rgba(60, 10, 25, .4), inset 0 -3px 6px rgba(0,0,0,.25), 0 0 0 3px rgba(212, 171, 98, .55); }
+.tap-hint { color: var(--rose-2); }
+
+.countdown { background: linear-gradient(135deg, #fff3ea, var(--peach-soft) 60%, #f9dcd6); border-color: #f1d3c4; }
+.countdown .time { color: var(--wine); }
+
+/* Open When tiles: each its own soft color */
+.ow-tile:nth-child(5n+1) { background: linear-gradient(160deg, #fff5f3, #f9d9d9); border-color: #f0cccc; }
+.ow-tile:nth-child(5n+2) { background: linear-gradient(160deg, #fbf4fa, #ead7ea); border-color: #e2cde1; }
+.ow-tile:nth-child(5n+3) { background: linear-gradient(160deg, #fffaf0, #f7e3be); border-color: #ecd8ae; }
+.ow-tile:nth-child(5n+4) { background: linear-gradient(160deg, #fff6f0, #f8d8c8); border-color: #efcdbd; }
+.ow-tile:nth-child(5n+5) { background: linear-gradient(160deg, #f8fbf6, #dde9d9); border-color: #d0dfcb; }
+.ow-tile .ct { color: var(--wine-2); }
+
+.letter-item .mini-env { background: linear-gradient(160deg, #f1c9c6, #e0a3a6); }
+.letter-item .mini-env::after { background: #d58f96; }
+.letter-item.unread { border-color: #ecc9c6; background: linear-gradient(120deg, #fffaf8, #fcebe8); }
+
+.scripture { background: linear-gradient(180deg, rgba(251, 230, 218, .55), rgba(247, 223, 224, .45)); border-radius: 4px; }
+.paper::before { border-color: #e3c48c; }
+.paper h2 { color: var(--wine); }
+.chip.on { background: linear-gradient(120deg, #fdeeee, #f6dcdf); }
+.status.wait { background: #f8dfe0; }
+.pill { background: linear-gradient(120deg, #fffaf0, #f7e7c8); }
+.face { box-shadow: 0 0 0 2px var(--gold-2), var(--shadow-sm); }
