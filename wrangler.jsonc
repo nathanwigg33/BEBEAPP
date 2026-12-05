@@ -1,0 +1,24 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "bebeapp",
+  "main": "worker.js",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": true,
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  // Letters, notification sign-ups and settings.
+  "d1_databases": [
+    { "binding": "DB", "database_name": "bebe-app", "database_id": "03f4841c-11d7-441a-93b6-3ea65e907629" }
+  ],
+  // Photos attached to letters.
+  "kv_namespaces": [
+    { "binding": "PHOTOS", "id": "a01bd9ea66874055a2e1648ee5f774ea" }
+  ],
+  // Every minute: unlock letters whose time has come and send her a notification.
+  "triggers": { "crons": ["* * * * *"] },
+  "observability": { "enabled": true }
+}
