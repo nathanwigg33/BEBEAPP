@@ -484,8 +484,8 @@ function manifest(writerKeyParam) {
     start_url: writerKeyParam ? `/?me=${encodeURIComponent(writerKeyParam)}` : '/',
     scope: '/',
     display: 'standalone',
-    background_color: '#fff4f6',
-    theme_color: '#f7c6d3',
+    background_color: '#f8f3ee',
+    theme_color: '#f6eee8',
     icons: [
       { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
       { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' },

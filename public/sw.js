@@ -1,6 +1,6 @@
 // BEBE APP service worker: shows notifications and keeps the app shell available.
-const CACHE = 'bebe-v2';
-const SHELL = ['/', '/styles.css', '/app.js', '/icons/icon-192.png'];
+const CACHE = 'bebe-v3';
+const SHELL = ['/', '/styles.css', '/app.js', '/icons/icon-192.png', '/icons/logo.jpg'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).catch(() => {}));

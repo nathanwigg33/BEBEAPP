@@ -70,16 +70,16 @@
     const first = (m.body || '').trim().split('\n')[0];
     if (first) return first.length > 48 ? first.slice(0, 46) + '…' : first;
     if (m.verseRef) return m.verseRef;
-    if (m.photos && m.photos.length) return 'A little something 📷';
+    if (m.photos && m.photos.length) return 'A little something';
     return 'A letter for you';
   }
 
   function icons(m) {
-    let s = '';
-    if (m.verse) s += '✝️';
-    if (m.photos && m.photos.length) s += '📷';
-    if (m.link) s += '🎵';
-    return s;
+    const t = [];
+    if (m.verse) t.push('Scripture');
+    if (m.photos && m.photos.length) t.push('Photos');
+    if (m.link) t.push('Song');
+    return t.length ? `<span class="tags">${t.join(' · ')}</span>` : '';
   }
 
   const catById = (id) => (S.data.categories || []).find((c) => c.id === id);
@@ -127,7 +127,7 @@
     try {
       await load();
     } catch (e) {
-      app.innerHTML = `<div class="empty"><span class="big">💔</span>Couldn't load right now.<br>${esc(e.message)}<br><br><button class="btn" onclick="location.reload()">Try again</button></div>`;
+      app.innerHTML = `<div class="empty"><span class="big">♥</span>Couldn't load right now.<br>${esc(e.message)}<br><br><button class="btn" onclick="location.reload()">Try again</button></div>`;
       return;
     }
 
@@ -202,7 +202,7 @@
 
   async function enablePush() {
     if (!pushSupported()) {
-      toast(isIOS() ? 'Add BEBE APP to your Home Screen first 💗' : 'This browser can’t do notifications.');
+      toast(isIOS() ? 'Add BEBE APP to your Home Screen first' : 'This browser can’t do notifications.');
       return false;
     }
     const perm = await Notification.requestPermission();
@@ -268,11 +268,11 @@
       <div class="brand big">BEBE APP</div>
       <p class="login-sub">Who’s here?</p>
       <button class="who" data-act="pick-her">
-        ${faceHTML(d.herPhoto, '💗')}
+        ${faceHTML(d.herPhoto, '♥')}
         <span class="who-name">Yo my BEBE</span>
       </button>
       <button class="who" data-act="pick-me">
-        ${faceHTML(d.myPhoto, '💌')}
+        ${faceHTML(d.myPhoto, '♥')}
         <span class="who-name">IM YO BEBE</span>
       </button>
     </section>`;
@@ -284,7 +284,7 @@
     const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', '⌫'];
     app.innerHTML = `<button class="back" data-act="to-login">‹ Back</button>
       <section class="login pin-screen">
-        ${faceHTML(d.myPhoto, '💌')}
+        ${faceHTML(d.myPhoto, '♥')}
         <div class="brand big">IM YO BEBE</div>
         ${d.hasPin ? `<p class="login-sub">Enter your PIN</p>
           <div class="dots ${error ? 'shake' : ''}">${dots}</div>
@@ -311,7 +311,7 @@
       S.draft = newDraft();
       S.tab = 'write'; S.view = 'write';
       render();
-      toast('Welcome back 💗');
+      toast('Welcome back');
     } catch (e) {
       renderPin(e.message);
     }
@@ -352,7 +352,7 @@
     return `<button class="letter-item ${m.openedAt ? '' : 'unread'}" data-act="open" data-id="${m.id}" data-back="${back}">
       <div class="mini-env"></div>
       <div class="meta"><div class="t">${esc(letterTitle(m))}</div>${back === 'home' ? `<div class="d">${esc(fmtDay(m.unlockAt))}</div>` : ''}</div>
-      <div class="icons">${icons(m)}</div>
+      
     </button>`;
   }
 
@@ -378,7 +378,7 @@
     let html = '';
     if (S.previewHer) html += `<div class="preview-bar"><span>👀 Previewing what she sees</span><button data-act="end-preview">Done</button></div>`;
     html += header(S.previewHer ? '' : switchBtn());
-    html += `<section class="hello">${S.data.herPhoto ? `<div class="hello-face">${faceHTML(S.data.herPhoto, '')}</div>` : ''}<p class="hi">Hi ${esc(name)} 💕</p>
+    html += `<section class="hello">${S.data.herPhoto ? `<div class="hello-face">${faceHTML(S.data.herPhoto, '')}</div>` : ''}<p class="hi">Hi ${esc(name)}</p>
       <p class="sub">${newest ? (unread.length > 1 ? `You have ${unread.length} new letters` : 'You have a new letter') : msgs.length ? 'Every letter is yours to keep.' : 'Something sweet is on its way.'}</p></section>`;
 
     if (newest) {
@@ -390,7 +390,7 @@
           <div class="env-flap"></div>
           <div class="seal">♥</div>
         </button>
-        <div class="tap-hint">Tap to open 💌</div>
+        <div class="tap-hint">Tap to open</div>
       </div>`;
     }
 
@@ -404,7 +404,7 @@
 
     html += `<h2 class="section-title">Your letters</h2>`;
     if (!msgs.length) {
-      html += `<div class="card empty"><span class="big">💌</span>No letters yet.<br>When one arrives, it will show up right here.</div>`;
+      html += `<div class="card empty"><span class="big">♥</span>No letters yet.<br>When one arrives, it will show up right here.</div>`;
     } else {
       html += `<div class="letter-list">` + msgs.map((m) => letterItem(m, 'home')).join('') + `</div>`;
     }
@@ -434,7 +434,7 @@
       <section class="cat-head"><div class="cat-em">${esc(c.emoji)}</div><p class="cat-kicker">Open When…</p><h1 class="cat-name">${esc(c.name)}</h1></section>`;
     html += letters.length
       ? `<div class="letter-list">${letters.map((m) => letterItem(m, 'category')).join('')}</div>`
-      : `<div class="card empty"><span class="big">💗</span>Letters are coming soon.</div>`;
+      : `<div class="card empty"><span class="big">♥</span>Letters are coming soon.</div>`;
     app.innerHTML = html;
   }
 
@@ -504,7 +504,7 @@
       ${m.body && m.body.trim() ? `<div class="body">${esc(m.body.trim())}</div>` : ''}
       ${m.verse ? `<div class="scripture"><div class="verse">${esc(m.verse)}</div>${m.verseRef ? `<div class="ref">${esc(m.verseRef)}</div>` : ''}</div>` : ''}
       ${photos.length ? `<div class="photos ${photos.length === 1 ? 'one' : ''}">${photos.map((p) => `<img src="/api/photos/${p}" alt="" loading="lazy" data-act="zoom">`).join('')}</div>` : ''}
-      ${m.link ? (embedFor(m.link) || '') + `<a class="link-btn" href="${esc(m.link)}" target="_blank" rel="noopener">🎵 <span>${esc(linkLabel(m.link))}</span></a>` : ''}
+      ${m.link ? (embedFor(m.link) || '') + `<a class="link-btn" href="${esc(m.link)}" target="_blank" rel="noopener">♪ <span>${esc(linkLabel(m.link))}</span></a>` : ''}
     </article>`;
     app.innerHTML = html;
   }
@@ -512,13 +512,14 @@
   function hearts() {
     const box = document.createElement('div');
     box.className = 'burst';
-    const icons = ['💗', '💕', '💖', '🌸', '💞'];
-    for (let i = 0; i < 18; i++) {
+    const colors = ['#6e1f33', '#b97a80', '#b8935a', '#8c2f45'];
+    for (let i = 0; i < 16; i++) {
       const s = document.createElement('span');
-      s.textContent = icons[i % icons.length];
+      s.textContent = '♥';
+      s.style.color = colors[i % colors.length];
       s.style.left = Math.random() * 100 + 'vw';
       s.style.animationDelay = Math.random() * 0.8 + 's';
-      s.style.fontSize = 16 + Math.random() * 18 + 'px';
+      s.style.fontSize = 12 + Math.random() * 14 + 'px';
       box.appendChild(s);
     }
     document.body.appendChild(box);
@@ -575,17 +576,17 @@
     const cats = S.data.categories || [];
     const dest = `<div class="field"><label for="f-dest">Where should this letter go?</label>
       <select id="f-dest" class="input">
-        <option value="" ${!d.categoryId ? 'selected' : ''}>📅 Daily letter (unlocks on a day you pick)</option>
+        <option value="" ${!d.categoryId ? 'selected' : ''}>Daily letter (unlocks on a day you pick)</option>
         ${cats.length ? `<optgroup label="Open When…">${cats.map((c) => `<option value="${c.id}" ${d.categoryId === c.id ? 'selected' : ''}>${esc(c.emoji)} ${esc(c.name)}</option>`).join('')}</optgroup>` : ''}
       </select></div>`;
-    const when = d.categoryId ? `<p class="muted" style="margin:4px 2px 0">💌 Open When letters are always there for her to open. No notification is sent.</p>` : `
+    const when = d.categoryId ? `<p class="muted" style="margin:4px 2px 0">Open When letters are always there for her to open. No notification is sent.</p>` : `
       <div class="field"><span class="label">When should she get it?</span>
         <div class="when">
           <label class="when-opt ${d.when === 'tomorrow' ? 'on' : ''}"><input type="radio" name="when" value="tomorrow" ${d.when === 'tomorrow' ? 'checked' : ''}> Tomorrow at <input type="time" class="sm" id="f-ttime" value="${esc(d.tomorrowTime)}"></label>
           <label class="when-opt ${d.when === 'custom' ? 'on' : ''}"><input type="radio" name="when" value="custom" ${d.when === 'custom' ? 'checked' : ''}> Pick a day <input type="datetime-local" class="sm" id="f-custom" value="${esc(d.custom)}"></label>
           <label class="when-opt ${d.when === 'now' ? 'on' : ''}"><input type="radio" name="when" value="now" ${d.when === 'now' ? 'checked' : ''}> Right now</label>
         </div></div>`;
-    const saveLabel = d.categoryId ? (d.id ? 'Save changes 💌' : 'Add to Open When 💌') : d.when === 'now' ? 'Send now 💌' : d.id ? 'Save changes 💌' : 'Schedule 💌';
+    const saveLabel = d.categoryId ? (d.id ? 'Save changes' : 'Add to Open When') : d.when === 'now' ? 'Send now' : d.id ? 'Save changes' : 'Schedule';
     return `
       ${d.id ? `<div class="card notice"><div class="ico">✏️</div><div><p><b>Editing a letter.</b></p><button class="btn small ghost" data-act="new-draft">Start a new one instead</button></div></div>` : ''}
       ${dest}
@@ -595,20 +596,20 @@
         <textarea id="f-body" class="textarea" placeholder="Write from the heart…">${esc(d.body)}</textarea></div>
 
       <div class="addons">
-        <button class="chip ${d.showVerse ? 'on' : ''}" data-act="toggle" data-k="showVerse">✝️ Scripture</button>
-        <button class="chip ${d.showPhotos ? 'on' : ''}" data-act="toggle" data-k="showPhotos">📷 Photos</button>
-        <button class="chip ${d.showLink ? 'on' : ''}" data-act="toggle" data-k="showLink">🎵 Song / video</button>
+        <button class="chip ${d.showVerse ? 'on' : ''}" data-act="toggle" data-k="showVerse">+ Scripture</button>
+        <button class="chip ${d.showPhotos ? 'on' : ''}" data-act="toggle" data-k="showPhotos">+ Photos</button>
+        <button class="chip ${d.showLink ? 'on' : ''}" data-act="toggle" data-k="showLink">+ Song or video</button>
       </div>
 
-      ${d.showVerse ? `<div class="addon-box"><div class="head">✝️ Scripture <button class="x" data-act="toggle" data-k="showVerse" aria-label="Remove scripture">×</button></div>
+      ${d.showVerse ? `<div class="addon-box"><div class="head">Scripture <button class="x" data-act="toggle" data-k="showVerse" aria-label="Remove scripture">×</button></div>
         <div class="field"><textarea id="f-verse" class="textarea short" placeholder="The Lord bless you and keep you; the Lord make his face shine on you…">${esc(d.verse)}</textarea></div>
         <input id="f-ref" class="input" placeholder="Numbers 6:24-25" value="${esc(d.verseRef)}"></div>` : ''}
 
-      ${d.showPhotos ? `<div class="addon-box"><div class="head">📷 Photos <button class="x" data-act="toggle" data-k="showPhotos" aria-label="Hide photos">×</button></div>
+      ${d.showPhotos ? `<div class="addon-box"><div class="head">Photos <button class="x" data-act="toggle" data-k="showPhotos" aria-label="Hide photos">×</button></div>
         <div class="thumbs" id="thumbs">${thumbsHTML()}</div>
         <input id="f-photos" type="file" accept="image/*" multiple hidden></div>` : ''}
 
-      ${d.showLink ? `<div class="addon-box"><div class="head">🎵 Song or video <button class="x" data-act="toggle" data-k="showLink" aria-label="Remove link">×</button></div>
+      ${d.showLink ? `<div class="addon-box"><div class="head">Song or video <button class="x" data-act="toggle" data-k="showLink" aria-label="Remove link">×</button></div>
         <input id="f-link" class="input" inputmode="url" placeholder="Paste a Spotify, Apple Music or YouTube link" value="${esc(d.link)}">
         <p class="muted" style="margin-top:8px">Spotify, Apple Music and YouTube links play right inside the letter.</p></div>` : ''}
 
@@ -696,7 +697,7 @@
     syncDraft();
     const d = S.draft;
     if (!d.title.trim() && !d.body.trim() && !d.verse.trim() && !d.photos.length && !d.link.trim()) {
-      return toast('Write something first 💗');
+      return toast('Write something first');
     }
     if (S.uploading) return toast('Photos are still uploading…');
     const unlockAt = draftUnlockAt(d);
@@ -714,7 +715,7 @@
       if (d.id) await api(`/api/messages/${d.id}`, { method: 'PUT', json: payload });
       else await api('/api/messages', { method: 'POST', json: payload });
       const cat = d.categoryId && catById(d.categoryId);
-      toast(cat ? `Saved to ${cat.emoji} ${cat.name}` : unlockAt <= Date.now() + 1000 ? 'Sent! She can open it now 💌' : `Scheduled for ${relDay(unlockAt)} 💌`);
+      toast(cat ? `Saved to ${cat.emoji} ${cat.name}` : unlockAt <= Date.now() + 1000 ? 'Sent. She can open it now.' : `Scheduled for ${relDay(unlockAt)}`);
       S.draft = newDraft();
       S.tab = cat ? 'openwhen' : 'letters';
       S.view = S.tab;
@@ -762,7 +763,7 @@
     const upcoming = msgs.filter((m) => m.unlockAt > now).sort((a, b) => a.unlockAt - b.unlockAt);
     const sent = msgs.filter((m) => m.unlockAt <= now).sort((a, b) => b.unlockAt - a.unlockAt);
     let html = `<h2 class="section-title" style="margin-top:4px">Coming up</h2>`;
-    html += upcoming.length ? upcoming.map((m) => writerItem(m)).join('') : `<div class="card empty">Nothing scheduled.<br><button class="btn small" style="margin-top:12px" data-tab="write">Write one 💌</button></div>`;
+    html += upcoming.length ? upcoming.map((m) => writerItem(m)).join('') : `<div class="card empty">Nothing scheduled.<br><button class="btn small" style="margin-top:12px" data-tab="write">Write one</button></div>`;
     html += `<h2 class="section-title">Delivered</h2>`;
     html += sent.length ? sent.map((m) => writerItem(m)).join('') : `<div class="card empty">No letters delivered yet.</div>`;
     return html;
@@ -819,10 +820,10 @@
         <div class="h3">Login screen pictures</div>
         <p class="muted">Shown on the “Who’s here?” screen.</p>
         <div class="faces-row">
-          <div class="face-set">${faceHTML(d.herPhoto, '💗')}<span class="who-name sm">Yo my BEBE</span>
+          <div class="face-set">${faceHTML(d.herPhoto, '♥')}<span class="who-name sm">Yo my BEBE</span>
             <button class="btn small ghost" data-act="pick-face" data-which="herPhoto">${d.herPhoto ? 'Change' : 'Add photo'}</button>
             ${d.herPhoto ? `<button class="link-x" data-act="rm-face" data-which="herPhoto">Remove</button>` : ''}</div>
-          <div class="face-set">${faceHTML(d.myPhoto, '💌')}<span class="who-name sm">IM YO BEBE</span>
+          <div class="face-set">${faceHTML(d.myPhoto, '♥')}<span class="who-name sm">IM YO BEBE</span>
             <button class="btn small ghost" data-act="pick-face" data-which="myPhoto">${d.myPhoto ? 'Change' : 'Add photo'}</button>
             ${d.myPhoto ? `<button class="link-x" data-act="rm-face" data-which="myPhoto">Remove</button>` : ''}</div>
         </div>
@@ -916,7 +917,7 @@
         break;
       }
       case 'enable-push':
-        try { if (await enablePush()) { toast('Notifications are on 💗'); if (isWriter()) await load(); render(); } }
+        try { if (await enablePush()) { toast('Notifications are on'); if (isWriter()) await load(); render(); } }
         catch { toast('Couldn’t turn on notifications. Try again?'); }
         break;
 
@@ -951,7 +952,7 @@
       case 'cat-save':
         try {
           await api(`/api/categories/${el.dataset.id}`, { method: 'PUT', json: { name: $('#ce-name').value, emoji: $('#ce-emoji').value } });
-          S.editingCat = null; await load(); renderWriterKeepScroll(); toast('Saved 💗');
+          S.editingCat = null; await load(); renderWriterKeepScroll(); toast('Saved');
         } catch (err) { toast(err.message); }
         break;
       case 'cat-move': {
@@ -970,7 +971,7 @@
       case 'cat-new':
         try {
           await api('/api/categories', { method: 'POST', json: { name: $('#nc-name').value, emoji: $('#nc-emoji').value } });
-          await load(); renderWriterKeepScroll(); toast('Section added 💗');
+          await load(); renderWriterKeepScroll(); toast('Section added');
         } catch (err) { toast(err.message); }
         break;
 
@@ -978,7 +979,7 @@
       case 'save-pin': {
         const pin = $('#s-pin').value.trim();
         if (!/^\d{4}$/.test(pin)) return toast('Your PIN needs to be 4 numbers');
-        try { await api('/api/pin', { method: 'POST', json: { pin } }); await load(); render(); toast('PIN saved 🔐'); }
+        try { await api('/api/pin', { method: 'POST', json: { pin } }); await load(); render(); toast('PIN saved'); }
         catch (err) { toast(err.message); }
         break;
       }
@@ -988,7 +989,7 @@
         catch (err) { toast(err.message); }
         break;
       case 'save-name':
-        try { await api('/api/settings', { method: 'POST', json: { herName: $('#s-name').value } }); await load(); toast('Saved 💗'); render(); }
+        try { await api('/api/settings', { method: 'POST', json: { herName: $('#s-name').value } }); await load(); toast('Saved'); render(); }
         catch (err) { toast(err.message); }
         break;
       case 'copy':
@@ -999,7 +1000,7 @@
       case 'test-me':
         try {
           const r = await api('/api/test-push', { method: 'POST', json: { to: act === 'test-me' ? 'me' : 'her' } });
-          toast(r.sent ? 'Test notification sent 💗' : 'It didn’t go through. She may need to turn notifications back on.');
+          toast(r.sent ? 'Test notification sent' : 'It didn’t go through. She may need to turn notifications back on.');
           await load(); render();
         } catch (err) { toast(err.message); }
         break;
@@ -1010,7 +1011,7 @@
 
   document.addEventListener('change', async (e) => {
     if (e.target.id === 's-countdown') {
-      try { await api('/api/settings', { method: 'POST', json: { showCountdown: e.target.checked } }); S.data.showCountdown = e.target.checked; toast('Saved 💗'); }
+      try { await api('/api/settings', { method: 'POST', json: { showCountdown: e.target.checked } }); S.data.showCountdown = e.target.checked; toast('Saved'); }
       catch (err) { toast(err.message); }
     }
     if (e.target.id === 'face-file' && e.target.files[0] && faceTarget) {
@@ -1019,7 +1020,7 @@
       try {
         const id = await uploadOne(e.target.files[0], 900);
         await api('/api/settings', { method: 'POST', json: { [which]: id } });
-        await load(); renderWriterKeepScroll(); toast('Picture saved 💗');
+        await load(); renderWriterKeepScroll(); toast('Picture saved');
       } catch { toast('That picture didn’t upload. Try again?'); }
       e.target.value = '';
     }
