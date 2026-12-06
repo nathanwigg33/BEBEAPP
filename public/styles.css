@@ -522,3 +522,31 @@ body { background: linear-gradient(170deg, #f7dfe0 0%, #fbe9e0 28%, #fbf3ec 60%,
 .splash-empty { display: grid; place-items: center; font-size: 11px; color: var(--muted); background: var(--paper); text-align: center; padding: 6px; }
 .splash-set .actions { align-items: center; }
 .splash-name { white-space: nowrap; font-size: clamp(22px, 7.4vw, 34px); letter-spacing: clamp(3px, 1.2vw, 7px); padding-left: clamp(3px, 1.2vw, 7px); }
+
+/* ---------- opening screen: slower, bigger, with a large picture ---------- */
+.splash { transition: opacity 1.2s ease, visibility 1.2s ease; }
+.splash-inner { padding: 16px; transition: transform 1.2s ease, filter 1.2s ease; }
+.splash.leaving .splash-inner { transform: scale(1.05); filter: blur(3px); }
+
+.splash-art { display: block; margin-bottom: 34px; animation: splashIn 1.5s cubic-bezier(.2,.8,.2,1) both; }
+.splash-art.has-img { animation: splashIn 1.5s cubic-bezier(.2,.8,.2,1) both; }
+.splash-art img {
+  display: none; width: auto; height: auto; max-width: min(78vw, 340px); max-height: 44vh;
+  border-radius: 26px; object-fit: contain;
+  box-shadow: 0 0 0 2px var(--gold-soft), 0 22px 50px rgba(74, 20, 36, .2);
+}
+.splash-art.has-img img { display: block; }
+.splash-art.has-img .splash-placeholder { display: none; }
+.splash-placeholder {
+  width: min(66vw, 280px); aspect-ratio: 1; border-radius: 28px; display: grid; place-items: center;
+  border: 1.5px solid rgba(212, 171, 98, .55);
+  background: linear-gradient(150deg, rgba(255,255,255,.55), rgba(255,255,255,.15));
+  box-shadow: inset 0 0 0 8px rgba(255,255,255,.35), 0 20px 46px rgba(74, 20, 36, .1);
+}
+.splash-placeholder span { font-size: 30px; color: var(--gold-2); opacity: .75; }
+
+.splash-by { font-size: clamp(13px, 3.8vw, 17px); letter-spacing: clamp(4px, 1.4vw, 6px); padding-left: 6px; animation: splashIn 1.4s cubic-bezier(.2,.8,.2,1) .7s both; }
+.splash-line { width: 96px; margin: 22px 0 20px; animation: splashLine 1.4s cubic-bezier(.2,.8,.2,1) 1.3s both; }
+.splash-name { font-size: clamp(26px, 8.2vw, 50px); letter-spacing: clamp(3px, .9vw, 9px); padding-left: clamp(3px, .9vw, 9px); animation: splashIn 1.6s cubic-bezier(.2,.8,.2,1) 1.8s both; }
+.app.reveal { animation: appIn 1.2s cubic-bezier(.2,.8,.2,1) both; }
+.splash-art img { width: min(78vw, 340px); height: auto; }

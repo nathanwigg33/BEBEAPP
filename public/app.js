@@ -669,12 +669,13 @@
     const c = document.createElement('canvas');
     c.width = Math.round(w * scale); c.height = Math.round(h * scale);
     c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
-    return await new Promise((res) => c.toBlob(res, 'image/jpeg', 0.86));
+    const png = file.type === 'image/png';
+    return await new Promise((res) => c.toBlob(res, png ? 'image/png' : 'image/jpeg', 0.86));
   }
 
   async function uploadOne(file, max) {
     const blob = await shrinkImage(file, max);
-    const res = await fetch('/api/photos', { method: 'POST', headers: { 'x-bebe-key': S.key, 'content-type': 'image/jpeg' }, body: blob });
+    const res = await fetch('/api/photos', { method: 'POST', headers: { 'x-bebe-key': S.key, 'content-type': blob.type || 'image/jpeg' }, body: blob });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error);
     return data.id;
@@ -818,7 +819,7 @@
       </div>
       <div class="card">
         <div class="h3">Opening screen picture</div>
-        <p class="muted">Shown above “Brought to you by MISTO STUDIOUS” when the app opens.</p>
+        <p class="muted">Shown large above “Brought to you by MISTO STUDIOUS” when the app opens. A PNG keeps a see-through background.</p>
         <div class="splash-set">
           ${d.splashPhoto ? `<img src="/api/photos/${esc(d.splashPhoto)}" alt="">` : '<div class="splash-empty">No picture yet</div>'}
           <div class="actions">
@@ -1029,7 +1030,7 @@
       const which = faceTarget;
       toast('Uploading…');
       try {
-        const id = await uploadOne(e.target.files[0], 900);
+        const id = await uploadOne(e.target.files[0], which === 'splashPhoto' ? 1600 : 900);
         await api('/api/settings', { method: 'POST', json: { [which]: id } });
         await load(); renderWriterKeepScroll(); toast('Picture saved');
       } catch { toast('That picture didn’t upload. Try again?'); }
@@ -1040,7 +1041,7 @@
   document.getElementById('lightbox').addEventListener('click', (e) => { e.currentTarget.hidden = true; });
 
   /* ---------------- opening screen ---------------- */
-  const SPLASH_MIN_MS = 2400;
+  const SPLASH_MIN_MS = 4800;
   const splashStart = Date.now();
   function hideSplash() {
     const el = document.getElementById('splash');
@@ -1049,7 +1050,7 @@
     setTimeout(() => {
       el.classList.add('leaving');
       app.classList.add('reveal');
-      setTimeout(() => { el.remove(); app.classList.remove('reveal'); }, 800);
+      setTimeout(() => { el.remove(); app.classList.remove('reveal'); }, 1300);
     }, wait);
   }
 
