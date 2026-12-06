@@ -817,6 +817,17 @@
         <div class="copy-line"><input id="s-pin" class="input" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" placeholder="••••" autocomplete="off"><button class="btn small" data-act="save-pin">${d.hasPin ? 'Change' : 'Save'}</button></div>
       </div>
       <div class="card">
+        <div class="h3">Opening screen picture</div>
+        <p class="muted">Shown above “Brought to you by MISTO STUDIOUS” when the app opens.</p>
+        <div class="splash-set">
+          ${d.splashPhoto ? `<img src="/api/photos/${esc(d.splashPhoto)}" alt="">` : '<div class="splash-empty">No picture yet</div>'}
+          <div class="actions">
+            <button class="btn small ghost" data-act="pick-face" data-which="splashPhoto">${d.splashPhoto ? 'Change' : 'Add picture'}</button>
+            ${d.splashPhoto ? `<button class="link-x" data-act="rm-face" data-which="splashPhoto">Remove</button>` : ''}
+          </div>
+        </div>
+      </div>
+      <div class="card">
         <div class="h3">Login screen pictures</div>
         <p class="muted">Shown on the “Who’s here?” screen.</p>
         <div class="faces-row">
@@ -1028,5 +1039,19 @@
 
   document.getElementById('lightbox').addEventListener('click', (e) => { e.currentTarget.hidden = true; });
 
-  init();
+  /* ---------------- opening screen ---------------- */
+  const SPLASH_MIN_MS = 2400;
+  const splashStart = Date.now();
+  function hideSplash() {
+    const el = document.getElementById('splash');
+    if (!el) return;
+    const wait = Math.max(0, SPLASH_MIN_MS - (Date.now() - splashStart));
+    setTimeout(() => {
+      el.classList.add('leaving');
+      app.classList.add('reveal');
+      setTimeout(() => { el.remove(); app.classList.remove('reveal'); }, 800);
+    }, wait);
+  }
+
+  init().finally(hideSplash);
 })();

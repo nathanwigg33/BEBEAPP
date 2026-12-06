@@ -20,7 +20,17 @@
 </head>
 <body>
   <div class="bg-hearts" aria-hidden="true"></div>
-  <main id="app" class="app"><div class="loading"><span class="beat">♥</span></div></main>
+  <div id="splash" class="splash" aria-label="Brought to you by MISTO STUDIOUS">
+    <div class="splash-inner">
+      <div class="splash-art">
+        <img src="/api/splash-photo" alt="" onload="this.parentNode.classList.add('has-img')" onerror="this.remove()">
+      </div>
+      <p class="splash-by">Brought to you by</p>
+      <span class="splash-line"></span>
+      <p class="splash-name">MISTO STUDIOUS</p>
+    </div>
+  </div>
+  <main id="app" class="app"></main>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <div id="lightbox" class="lightbox" hidden><img alt=""><button class="lb-close" aria-label="Close">×</button></div>
   <script src="/app.js"></script>

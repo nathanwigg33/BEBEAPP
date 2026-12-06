@@ -223,10 +223,11 @@ async function api(request, env, ctx, url) {
     const showCountdown = (await getSetting(env, 'show_countdown')) !== '0';
     const herPhoto = (await getSetting(env, 'her_photo')) || null;
     const myPhoto = (await getSetting(env, 'my_photo')) || null;
+    const splashPhoto = (await getSetting(env, 'splash_photo')) || null;
     const vapidPublicKey = (await vapidKeys(env)).publicKey;
     const cats = await env.DB.prepare('SELECT * FROM categories ORDER BY sort, created_at').all();
     const categories = cats.results.map(rowToCategory);
-    const common = { now, herName, herPhoto, myPhoto, vapidPublicKey, categories };
+    const common = { now, herName, herPhoto, myPhoto, splashPhoto, vapidPublicKey, categories };
     if (writer) {
       const { results } = await env.DB.prepare('SELECT * FROM messages ORDER BY unlock_at DESC').all();
       const subs = await env.DB.prepare('SELECT role, COUNT(*) AS n FROM subscriptions GROUP BY role').all();
@@ -277,6 +278,16 @@ async function api(request, env, ctx, url) {
     const count = (lock.count || 0) + 1;
     await setSetting(env, 'pin_fail', JSON.stringify(count >= 8 ? { count: 0, until: now + 15 * 60000 } : { count }));
     return json({ error: 'That’s not the PIN.' }, 401);
+  }
+
+  // The opening-screen picture, at a fixed address so the page can show it right away.
+  if (path === '/api/splash-photo' && method === 'GET') {
+    const id = await getSetting(env, 'splash_photo');
+    const found = id ? await env.PHOTOS.getWithMetadata(id, 'arrayBuffer') : null;
+    if (!found || !found.value) return new Response(null, { status: 404, headers: { 'cache-control': 'no-store' } });
+    return new Response(found.value, {
+      headers: { 'content-type': (found.metadata && found.metadata.type) || 'image/jpeg', 'cache-control': 'public, max-age=300' },
+    });
   }
 
   // Photos are served to anyone with the link; ids are random and unguessable.
@@ -399,7 +410,7 @@ async function api(request, env, ctx, url) {
     if (typeof body.herName === 'string' && body.herName.trim()) await setSetting(env, 'her_name', body.herName.trim().slice(0, 60));
     if (typeof body.showCountdown === 'boolean') await setSetting(env, 'show_countdown', body.showCountdown ? '1' : '0');
     // Login-screen pictures: a photo id, or null to remove.
-    for (const [field, key] of [['herPhoto', 'her_photo'], ['myPhoto', 'my_photo']]) {
+    for (const [field, key] of [['herPhoto', 'her_photo'], ['myPhoto', 'my_photo'], ['splashPhoto', 'splash_photo']]) {
       if (!(field in body)) continue;
       const v = body[field];
       if (v !== null && !(typeof v === 'string' && /^[a-f0-9-]{36}$/.test(v))) continue;

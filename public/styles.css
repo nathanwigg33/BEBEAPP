@@ -470,3 +470,55 @@ body { background: linear-gradient(170deg, #f7dfe0 0%, #fbe9e0 28%, #fbf3ec 60%,
 .status.wait { background: #f8dfe0; }
 .pill { background: linear-gradient(120deg, #fffaf0, #f7e7c8); }
 .face { box-shadow: 0 0 0 2px var(--gold-2), var(--shadow-sm); }
+
+/* ---------- opening screen: "Brought to you by MISTO STUDIOUS" ---------- */
+.splash {
+  position: fixed; inset: 0; z-index: 100; display: grid; place-items: center;
+  background:
+    radial-gradient(60% 40% at 50% 38%, rgba(255, 255, 255, .55), transparent 70%),
+    linear-gradient(170deg, #f7dfe0 0%, #fbe9e0 40%, #f4e9f1 100%);
+  transition: opacity .7s ease, visibility .7s ease;
+}
+.splash.leaving { opacity: 0; visibility: hidden; pointer-events: none; }
+.splash.leaving .splash-inner { transform: scale(1.04); filter: blur(2px); }
+.splash-inner {
+  display: flex; flex-direction: column; align-items: center; text-align: center; padding: 24px;
+  transition: transform .7s ease, filter .7s ease;
+}
+.splash-art { display: none; margin-bottom: 26px; }
+.splash-art.has-img { display: block; animation: splashIn .9s cubic-bezier(.2,.8,.2,1) both; }
+.splash-art img {
+  width: 132px; height: 132px; object-fit: cover; border-radius: 32px; display: block;
+  box-shadow: 0 0 0 2px var(--gold-soft), 0 18px 40px rgba(74, 20, 36, .18);
+}
+.splash-by {
+  margin: 0; font-family: var(--sans); font-size: 12px; font-weight: 500; letter-spacing: 4px;
+  text-transform: uppercase; color: var(--muted);
+  animation: splashIn .9s cubic-bezier(.2,.8,.2,1) .15s both;
+}
+.splash-line {
+  display: block; height: 1px; width: 64px; margin: 16px 0 14px;
+  background: linear-gradient(90deg, transparent, var(--gold-2), transparent);
+  transform-origin: center; animation: splashLine .9s cubic-bezier(.2,.8,.2,1) .45s both;
+}
+.splash-name {
+  margin: 0; font-family: var(--display); font-weight: 600; font-size: 34px; letter-spacing: 7px; padding-left: 7px;
+  background: linear-gradient(90deg, var(--wine), var(--rose-2) 55%, var(--plum));
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  animation: splashIn 1s cubic-bezier(.2,.8,.2,1) .6s both;
+}
+@keyframes splashIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes splashLine { from { opacity: 0; transform: scaleX(0); } to { opacity: 1; transform: scaleX(1); } }
+
+/* the app rises in gently as the opening screen fades */
+.app.reveal { animation: appIn .8s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes appIn { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .splash *, .app.reveal { animation: none !important; }
+}
+
+.splash-set { display: flex; align-items: center; gap: 14px; margin-top: 12px; }
+.splash-set img, .splash-empty { width: 76px; height: 76px; border-radius: 20px; object-fit: cover; flex: none; box-shadow: 0 0 0 1.5px var(--gold-soft); }
+.splash-empty { display: grid; place-items: center; font-size: 11px; color: var(--muted); background: var(--paper); text-align: center; padding: 6px; }
+.splash-set .actions { align-items: center; }
+.splash-name { white-space: nowrap; font-size: clamp(22px, 7.4vw, 34px); letter-spacing: clamp(3px, 1.2vw, 7px); padding-left: clamp(3px, 1.2vw, 7px); }

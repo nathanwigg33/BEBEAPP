@@ -1,5 +1,5 @@
 // BEBE APP service worker: shows notifications and keeps the app shell available.
-const CACHE = 'bebe-v3';
+const CACHE = 'bebe-v4';
 const SHELL = ['/', '/styles.css', '/app.js', '/icons/icon-192.png', '/icons/logo.jpg'];
 
 self.addEventListener('install', (event) => {
