@@ -390,7 +390,12 @@
           <div class="env-flap"></div>
           <div class="seal">♥</div>
         </button>
-        <div class="tap-hint">Tap to open</div>
+        <div class="tap-hint">Tap the seal</div>
+        <div class="slide-open" id="slider" hidden>
+          <div class="slide-fill"></div>
+          <span class="slide-label">Slide to open</span>
+          <div class="slide-knob" aria-label="Slide to open">♥</div>
+        </div>
       </div>`;
     }
 
@@ -433,9 +438,152 @@
     html += `<button class="back" data-act="cat-back">‹ Back</button>
       <section class="cat-head"><div class="cat-em">${esc(c.emoji)}</div><p class="cat-kicker">Open When…</p><h1 class="cat-name">${esc(c.name)}</h1></section>`;
     html += letters.length
-      ? `<div class="letter-list">${letters.map((m) => letterItem(m, 'category')).join('')}</div>`
-      : `<div class="card empty"><span class="big">♥</span>Letters are coming soon.</div>`;
+      ? `<p class="note-hint">Tap a note to unfold it</p><div class="note-grid">${letters.map((m, i) => {
+          const look = noteLook(i);
+          const tilt = [-4, 3, -2, 5, -3, 2][i % 6];
+          return `<button class="note-tile ${m.openedAt ? '' : 'unread'}" data-act="open-note" data-id="${m.id}" data-i="${i}" style="--tilt:${tilt}deg">
+            <div class="note-mini" data-style="${look.style}" data-color="${look.color}"></div>
+            <span class="note-cap">${esc(letterTitle(m))}</span></button>`;
+        }).join('')}</div>`
+      : `<div class="card empty"><span class="big">♥</span>Notes are coming soon.</div>`;
     app.innerHTML = html;
+    $$('.note-mini').forEach((el) => {
+      const size = el.clientWidth || 120;
+      el.appendChild(BebeFX.buildFold({ w: size, h: size, style: el.dataset.style, color: el.dataset.color }).el);
+    });
+  }
+
+  /* ---------------- sticky notes (Open When) ---------------- */
+  const NOTE_COLORS = ['#fbe9a6', '#f9d3d6', '#e4d7f1', '#d5ecd9', '#fcdcc6'];
+  function noteLook(i) {
+    return { style: BebeFX.STYLES[i % BebeFX.STYLES.length], color: NOTE_COLORS[(i * 2 + Math.floor(i / 5)) % NOTE_COLORS.length] };
+  }
+
+  function stickyHTML(m) {
+    const cat = m.categoryId && catById(m.categoryId);
+    const photos = m.photos || [];
+    return `<div class="tape"></div>
+      <div class="sticky-scroll">
+        ${cat ? `<p class="sticky-kicker">Open when… ${esc(cat.name)}</p>` : ''}
+        ${m.title ? `<h3 class="sticky-title">${esc(m.title)}</h3>` : ''}
+        ${m.body && m.body.trim() ? `<div class="sticky-body">${esc(m.body.trim())}</div>` : ''}
+        ${m.verse ? `<div class="sticky-verse"><div class="v">${esc(m.verse)}</div>${m.verseRef ? `<div class="r">${esc(m.verseRef)}</div>` : ''}</div>` : ''}
+        ${photos.length ? `<div class="sticky-photos">${photos.map((p, i) => `<img src="/api/photos/${p}" alt="" data-act="zoom" style="--r:${[-3, 2, -1, 3][i % 4]}deg">`).join('')}</div>` : ''}
+        ${m.link ? (embedFor(m.link) || '') + `<a class="link-btn" href="${esc(m.link)}" target="_blank" rel="noopener">♪ <span>${esc(linkLabel(m.link))}</span></a>` : ''}
+        <div class="sticky-heart">♥</div>
+      </div>`;
+  }
+
+  function makeOverlay() {
+    const ov = document.createElement('div');
+    ov.className = 'fold-overlay';
+    ov.innerHTML = '<div class="fold-holder"></div><button class="fold-close" aria-label="Close" hidden>×</button>';
+    document.body.appendChild(ov);
+    requestAnimationFrame(() => ov.classList.add('show'));
+    return ov;
+  }
+
+  function closeOverlay(ov, after) {
+    ov.classList.remove('show');
+    ov.classList.add('hide');
+    setTimeout(() => { ov.remove(); if (after) after(); }, 380);
+  }
+
+  let noteBusy = false;
+  async function openNote(m, i) {
+    if (noteBusy || !m) return;
+    noteBusy = true;
+    const look = noteLook(Math.max(0, i));
+    const ov = makeOverlay();
+    const holder = ov.querySelector('.fold-holder');
+    const W = Math.round(Math.min(window.innerWidth * 0.86, 380));
+
+    // Measure the finished note so the folded paper is exactly its size.
+    const note = document.createElement('div');
+    note.className = 'sticky';
+    note.style.setProperty('--note', look.color);
+    note.style.width = W + 'px';
+    note.innerHTML = stickyHTML(m);
+    note.style.visibility = 'hidden';
+    holder.appendChild(note);
+    const H = Math.round(Math.max(W * 0.9, Math.min(note.scrollHeight + 4, window.innerHeight * 0.74)));
+    note.style.height = H + 'px';
+
+    const fold = BebeFX.buildFold({ w: W, h: H, style: look.style, color: look.color });
+    holder.appendChild(fold.el);
+    holder.animate([{ transform: 'scale(.55) rotate(-8deg)', opacity: 0 }, { transform: 'scale(1) rotate(0)', opacity: 1 }],
+      { duration: 520, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'forwards' });
+    await BebeFX.wait(560);
+    await fold.unfold();
+
+    note.style.visibility = 'visible';
+    note.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 380, easing: 'ease', fill: 'forwards' });
+    note.querySelector('.sticky-scroll').animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 650, delay: 150, easing: 'ease', fill: 'both' });
+    setTimeout(() => fold.el.remove(), 400);
+    BebeFX.confetti({ count: 36, heartsOnly: true, duration: 2600 });
+
+    if (!m._draft && !m.openedAt && m.id && S.data.role === 'her') {
+      m.openedAt = Date.now();
+      api(`/api/messages/${m.id}/open`, { method: 'POST' }).catch(() => {});
+    }
+
+    const close = ov.querySelector('.fold-close');
+    close.hidden = false;
+    const done = () => closeOverlay(ov, () => { noteBusy = false; if (S.view === 'category') renderCategory(); });
+    close.addEventListener('click', done);
+    ov.addEventListener('click', (e) => { if (e.target === ov) done(); });
+  }
+
+  /* ---------------- daily letter: tap the seal, slide to open, unfold ---------------- */
+  function unseal(envelope, m) {
+    envelope.classList.add('unsealed');
+    const wrap = envelope.closest('.envelope-wrap');
+    const hint = wrap.querySelector('.tap-hint');
+    const track = wrap.querySelector('#slider');
+    const flap = envelope.querySelector('.env-flap');
+    const letter = envelope.querySelector('.env-letter');
+    hint.classList.add('gone');
+    setTimeout(() => { track.hidden = false; requestAnimationFrame(() => track.classList.add('show')); }, 450);
+    BebeFX.slider(track, {
+      onProgress(p) {
+        flap.style.transition = 'none';
+        letter.style.transition = 'none';
+        flap.style.transform = `rotateX(${p * 180}deg)`;
+        flap.style.zIndex = p > 0.5 ? 0 : 3;
+        letter.style.zIndex = p > 0.5 ? 2 : '';
+        letter.style.transform = `translateY(${-p * 22}%)`;
+      },
+      onDone() {
+        flap.style.transition = '';
+        letter.style.transition = '';
+        flap.style.transform = '';
+        letter.style.transform = '';
+        envelope.classList.add('opening');
+        setTimeout(() => ceremonyOpen(m), 1000);
+      },
+    });
+  }
+
+  let ceremonyBusy = false;
+  async function ceremonyOpen(m) {
+    if (ceremonyBusy) return;
+    ceremonyBusy = true;
+    const ov = makeOverlay();
+    ov.classList.add('letter-mode');
+    const holder = ov.querySelector('.fold-holder');
+    const W = Math.round(Math.min(window.innerWidth * 0.84, 400));
+    const H = Math.round(Math.min(window.innerHeight * 0.66, W * 1.32));
+    const fold = BebeFX.buildFold({ w: W, h: H, style: 'tri', color: '#fffdf9', lines: true });
+    fold.el.classList.add('letter-paper');
+    holder.appendChild(fold.el);
+    holder.animate([{ transform: 'translateY(40vh) scale(.6)', opacity: 0 }, { transform: 'none', opacity: 1 }],
+      { duration: 650, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'forwards' });
+    await BebeFX.wait(700);
+    await fold.unfold({ speed: 1.05 });
+    BebeFX.confetti({ count: 170 });
+    await BebeFX.wait(250);
+    openLetter(m, { animate: false, back: 'home' });
+    closeOverlay(ov, () => { ceremonyBusy = false; });
   }
 
   function countdownText(t) {
@@ -907,12 +1055,21 @@
 
       // her side
       case 'open-env': {
-        const m = findMsg();
-        el.classList.add('opening');
-        setTimeout(() => openLetter(m, { back: 'home' }), 1150);
+        if (el.classList.contains('unsealed')) break;
+        unseal(el, findMsg());
         break;
       }
-      case 'open': openLetter(findMsg(), { back: el.dataset.back || 'home' }); break;
+      case 'open': {
+        const m = findMsg();
+        if (!m.openedAt && !m.categoryId && (!isWriter() || S.previewHer)) ceremonyOpen(m);
+        else openLetter(m, { back: el.dataset.back || 'home' });
+        break;
+      }
+      case 'open-note': {
+        const m = findMsg();
+        openNote(m, Number(el.dataset.i) || 0);
+        break;
+      }
       case 'open-cat': S.cat = el.dataset.id; S.view = 'category'; render(); break;
       case 'cat-back': S.cat = null; S.view = isWriter() && !S.previewHer ? S.tab : 'home'; render(); break;
       case 'letter-back': {
@@ -941,12 +1098,19 @@
       case 'preview-draft': {
         syncDraft();
         const d = S.draft;
-        openLetter({ _draft: true, categoryId: d.categoryId, title: d.title, body: d.body, verse: d.showVerse ? d.verse : '', verseRef: d.showVerse ? d.verseRef : '',
-          photos: d.showPhotos ? d.photos : [], link: d.showLink ? d.link : '', unlockAt: draftUnlockAt(d) }, { back: 'write' });
+        const draftMsg = { _draft: true, categoryId: d.categoryId, title: d.title, body: d.body, verse: d.showVerse ? d.verse : '', verseRef: d.showVerse ? d.verseRef : '',
+          photos: d.showPhotos ? d.photos : [], link: d.showLink ? d.link : '', unlockAt: draftUnlockAt(d) };
+        if (d.categoryId) openNote(draftMsg, d.id ? catLetters(d.categoryId).findIndex((x) => x.id === d.id) : catLetters(d.categoryId).length);
+        else openLetter(draftMsg, { back: 'write' });
         break;
       }
       case 'save': saveDraft(); break;
-      case 'view': openLetter(findMsg(), { animate: false, back: S.tab }); break;
+      case 'view': {
+        const m = findMsg();
+        if (m.categoryId) openNote(m, catLetters(m.categoryId).findIndex((x) => x.id === m.id));
+        else openLetter(m, { animate: false, back: S.tab });
+        break;
+      }
       case 'edit': editLetter(findMsg()); break;
       case 'delete':
         if (!confirm('Delete this letter? This can’t be undone.')) return;
