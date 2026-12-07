@@ -442,21 +442,30 @@
           const look = noteLook(i);
           const tilt = [-4, 3, -2, 5, -3, 2][i % 6];
           return `<button class="note-tile ${m.openedAt ? '' : 'unread'}" data-act="open-note" data-id="${m.id}" data-i="${i}" style="--tilt:${tilt}deg">
-            <div class="note-mini" data-style="${look.style}" data-color="${look.color}"></div>
-            <span class="note-cap">${esc(letterTitle(m))}</span></button>`;
+            <div class="note-mini" data-style="${look.style}" data-color="${look.color}" data-label="${esc(letterTitle(m))}"></div></button>`;
         }).join('')}</div>`
       : `<div class="card empty"><span class="big">♥</span>Notes are coming soon.</div>`;
     app.innerHTML = html;
     $$('.note-mini').forEach((el) => {
       const size = el.clientWidth || 120;
-      el.appendChild(BebeFX.buildFold({ w: size, h: size, style: el.dataset.style, color: el.dataset.color }).el);
+      el.appendChild(BebeFX.buildFold({ w: size, h: size, style: el.dataset.style, color: el.dataset.color, label: el.dataset.label }).el);
     });
   }
 
   /* ---------------- sticky notes (Open When) ---------------- */
   const NOTE_COLORS = ['#fbe9a6', '#f9d3d6', '#e4d7f1', '#d5ecd9', '#fcdcc6'];
   function noteLook(i) {
-    return { style: BebeFX.STYLES[i % BebeFX.STYLES.length], color: NOTE_COLORS[(i * 2 + Math.floor(i / 5)) % NOTE_COLORS.length] };
+    const n = BebeFX.ENTRANCE_NAMES;
+    return {
+      style: BebeFX.STYLES[i % BebeFX.STYLES.length],
+      color: NOTE_COLORS[(i * 2 + Math.floor(i / 5)) % NOTE_COLORS.length],
+      entrance: n[(i * 3 + 1) % n.length],
+    };
+  }
+  function hashOf(str) {
+    let h = 0;
+    for (const ch of String(str || '')) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+    return h;
   }
 
   function stickyHTML(m) {
@@ -506,14 +515,15 @@
     note.innerHTML = stickyHTML(m);
     note.style.visibility = 'hidden';
     holder.appendChild(note);
-    const H = Math.round(Math.max(W * 0.9, Math.min(note.scrollHeight + 4, window.innerHeight * 0.74)));
+    const H = BebeFX.SQUARE_STYLES.includes(look.style)
+      ? W
+      : Math.round(Math.max(W * 0.9, Math.min(note.scrollHeight + 4, window.innerHeight * 0.74)));
     note.style.height = H + 'px';
 
-    const fold = BebeFX.buildFold({ w: W, h: H, style: look.style, color: look.color });
+    const fold = BebeFX.buildFold({ w: W, h: H, style: look.style, color: look.color, label: letterTitle(m) });
     holder.appendChild(fold.el);
-    holder.animate([{ transform: 'scale(.55) rotate(-8deg)', opacity: 0 }, { transform: 'scale(1) rotate(0)', opacity: 1 }],
-      { duration: 520, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'forwards' });
-    await BebeFX.wait(560);
+    await BebeFX.enter(holder, look.entrance);
+    await BebeFX.wait(250);
     await fold.unfold();
 
     note.style.visibility = 'visible';
@@ -573,7 +583,10 @@
     const holder = ov.querySelector('.fold-holder');
     const W = Math.round(Math.min(window.innerWidth * 0.84, 400));
     const H = Math.round(Math.min(window.innerHeight * 0.66, W * 1.32));
-    const fold = BebeFX.buildFold({ w: W, h: H, style: 'tri', color: '#fffdf9', lines: true });
+    // Each daily letter is folded its own way.
+    const LETTER_FOLDS = ['tri', 'petal', 'quarter', 'accordion'];
+    const style = LETTER_FOLDS[hashOf(m.id || m.title) % LETTER_FOLDS.length];
+    const fold = BebeFX.buildFold({ w: W, h: H, style, color: '#fffdf9', lines: true, label: m.title || 'For you ♥', labelFont: 'serif' });
     fold.el.classList.add('letter-paper');
     holder.appendChild(fold.el);
     holder.animate([{ transform: 'translateY(40vh) scale(.6)', opacity: 0 }, { transform: 'none', opacity: 1 }],
