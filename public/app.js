@@ -651,6 +651,18 @@
     return 'Play the song I picked for you';
   }
 
+  // Split a letter into greeting, paragraphs and sign-off so each can be styled.
+  function letterParts(text) {
+    const paras = String(text || '').replace(/\r/g, '').trim().split(/\n\s*\n+/).map((p) => p.trim()).filter(Boolean);
+    let greeting = '', signoff = '';
+    if (paras.length > 1 && paras[0].length <= 60 && !paras[0].includes('\n') && /[,!:—-]$/.test(paras[0])) greeting = paras.shift();
+    if (paras.length > 1) {
+      const last = paras[paras.length - 1];
+      if (last.length <= 48 && last.split('\n').length <= 2) signoff = paras.pop();
+    }
+    return { greeting, paras, signoff };
+  }
+
   function renderLetter() {
     const m = S.letter;
     const photos = m.photos || [];
@@ -659,13 +671,33 @@
     if (S.previewHer || m._draft) html += `<div class="preview-bar"><span>👀 ${m._draft ? 'Preview of your letter' : 'Previewing what she sees'}</span><button data-act="letter-back">Done</button></div>`;
     else html += `<button class="back" data-act="letter-back">‹ Back</button>`;
 
-    html += `<article class="paper">
-      <p class="date">${cat ? `${esc(cat.emoji)} Open When… ${esc(cat.name)}` : esc(fmtDay(m.unlockAt || Date.now()))}</p>
-      ${m.title ? `<h2>${esc(m.title)}</h2>` : ''}
-      ${m.body && m.body.trim() ? `<div class="body">${esc(m.body.trim())}</div>` : ''}
-      ${m.verse ? `<div class="scripture"><div class="verse">${esc(m.verse)}</div>${m.verseRef ? `<div class="ref">${esc(m.verseRef)}</div>` : ''}</div>` : ''}
-      ${photos.length ? `<div class="photos ${photos.length === 1 ? 'one' : ''}">${photos.map((p) => `<img src="/api/photos/${p}" alt="" loading="lazy" data-act="zoom">`).join('')}</div>` : ''}
-      ${m.link ? (embedFor(m.link) || '') + `<a class="link-btn" href="${esc(m.link)}" target="_blank" rel="noopener">♪ <span>${esc(linkLabel(m.link))}</span></a>` : ''}
+    const { greeting, paras, signoff } = letterParts(m.body);
+    const embed = m.link ? embedFor(m.link) : null;
+    const flourish = `<div class="flourish" aria-hidden="true"><span></span><i>♥</i><span></span></div>`;
+
+    html += `<article class="letter">
+      <div class="letter-seal" aria-hidden="true">♥</div>
+      <header class="letter-head">
+        <p class="letter-date">${cat ? `${esc(cat.emoji)} Open When… ${esc(cat.name)}` : esc(fmtDay(m.unlockAt || Date.now()))}</p>
+        ${m.title ? `<h2 class="letter-title">${esc(m.title)}</h2>` : ''}
+        ${flourish}
+      </header>
+      ${greeting ? `<p class="letter-greeting">${esc(greeting)}</p>` : ''}
+      ${paras.length ? `<div class="letter-body">${paras.map((p) => `<p>${esc(p)}</p>`).join('')}</div>` : ''}
+      ${m.verse ? `<figure class="letter-verse">
+          <div class="verse-rule" aria-hidden="true"><span></span><i>✦</i><span></span></div>
+          <blockquote>${esc(m.verse)}</blockquote>
+          ${m.verseRef ? `<figcaption>${esc(m.verseRef)}</figcaption>` : ''}
+          <div class="verse-rule" aria-hidden="true"><span></span><i>✦</i><span></span></div>
+        </figure>` : ''}
+      ${photos.length ? `<div class="letter-photos ${photos.length === 1 ? 'one' : ''}">${photos.map((p, i) => `<figure style="--r:${photos.length === 1 ? 0 : [-2.5, 2, -1.5, 3][i % 4]}deg"><img src="/api/photos/${p}" alt="" loading="lazy" data-act="zoom"></figure>`).join('')}</div>` : ''}
+      ${m.link ? `<div class="letter-song">
+          <p class="song-label">♪ A song for you</p>
+          ${embed || ''}
+          <a class="song-open" href="${esc(m.link)}" target="_blank" rel="noopener">${esc(linkLabel(m.link))} ›</a>
+        </div>` : ''}
+      ${signoff ? `<p class="letter-signoff">${esc(signoff)}</p>` : ''}
+      <div class="letter-end" aria-hidden="true">♥</div>
     </article>`;
     app.innerHTML = html;
   }

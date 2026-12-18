@@ -685,3 +685,66 @@ body { background: linear-gradient(170deg, #f7dfe0 0%, #fbe9e0 28%, #fbf3ec 60%,
 .fold-cover.bl { align-items: flex-end; justify-content: flex-start; text-align: left; padding: 0 0 7% 7%; }
 .note-mini { width: min(40vw, 160px); }
 .note-grid { gap: 30px 14px; }
+
+/* ================= the daily letter, as stationery ================= */
+.letter {
+  position: relative; margin: 34px 2px 10px; padding: 46px 26px 34px;
+  background:
+    radial-gradient(120% 60% at 50% 0%, rgba(255,255,255,.9), rgba(255,255,255,0) 60%),
+    radial-gradient(80% 50% at 100% 100%, rgba(238, 179, 156, .10), transparent 70%),
+    radial-gradient(70% 45% at 0% 70%, rgba(201, 112, 126, .06), transparent 70%),
+    #fffaf4;
+  border-radius: 6px;
+  box-shadow: 0 1px 0 rgba(255,255,255,.8) inset, 0 2px 4px rgba(74, 20, 36, .06), 0 24px 50px -18px rgba(74, 20, 36, .28);
+  animation: rise .8s cubic-bezier(.2,.8,.2,1);
+}
+/* a second sheet peeking out underneath */
+.letter::before {
+  content: ''; position: absolute; inset: 8px -5px -7px 5px; z-index: -1; border-radius: 6px;
+  background: #f6ece3; transform: rotate(1.4deg); box-shadow: 0 10px 24px -10px rgba(74, 20, 36, .25);
+}
+.letter-seal {
+  position: absolute; top: -26px; left: 50%; transform: translateX(-50%);
+  width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center;
+  color: var(--gold-soft); font-size: 20px;
+  background: radial-gradient(circle at 35% 30%, #a2405a, var(--wine) 55%, var(--wine-ink));
+  box-shadow: 0 4px 10px rgba(60, 10, 25, .35), inset 0 -3px 6px rgba(0,0,0,.25), 0 0 0 3px rgba(212, 171, 98, .45);
+}
+.letter-head { text-align: center; margin-bottom: 22px; }
+.letter-date { margin: 0 0 12px; font-size: 11px; font-weight: 600; letter-spacing: 2.4px; text-transform: uppercase; color: var(--gold); }
+.letter-title {
+  margin: 0; font-family: var(--display); font-style: italic; font-weight: 500; font-size: clamp(30px, 8.6vw, 40px); line-height: 1.08;
+  color: var(--wine); text-wrap: balance;
+}
+.flourish { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 16px auto 0; width: 70%; }
+.flourish span { flex: 1; height: 1px; background: linear-gradient(90deg, transparent, var(--gold-2)); }
+.flourish span:last-child { background: linear-gradient(90deg, var(--gold-2), transparent); }
+.flourish i { font-style: normal; font-size: 11px; color: var(--rose-2); }
+
+.letter-greeting { margin: 0 0 10px; font-family: 'Pinyon Script', var(--display); font-size: 30px; line-height: 1.2; color: var(--wine); }
+.letter-body p { margin: 0 0 1em; font-family: var(--serif); font-size: 16.5px; line-height: 1.72; color: #3b2a2f; white-space: pre-line; overflow-wrap: anywhere; }
+.letter-body p:last-child { margin-bottom: 0; }
+.letter-body p:first-child::first-letter { font-family: var(--display); font-size: 1.5em; font-weight: 600; color: var(--wine); }
+.letter-greeting + .letter-body p:first-child::first-letter { font-size: 1em; font-weight: inherit; color: inherit; font-family: inherit; }
+
+.letter-verse { margin: 28px 4px 4px; text-align: center; }
+.verse-rule { display: flex; align-items: center; gap: 10px; margin: 0 auto; width: 60%; }
+.verse-rule span { flex: 1; height: 1px; background: rgba(212, 171, 98, .6); }
+.verse-rule i { font-style: normal; font-size: 10px; color: var(--gold-2); }
+.letter-verse blockquote { margin: 16px 0 10px; font-family: var(--display); font-style: italic; font-weight: 500; font-size: 22px; line-height: 1.42; color: var(--wine-ink); text-wrap: balance; }
+.letter-verse figcaption { margin-bottom: 16px; font-size: 11px; font-weight: 700; letter-spacing: 2.4px; text-transform: uppercase; color: var(--gold); }
+
+.letter-photos { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; margin: 28px 0 6px; }
+.letter-photos.one { grid-template-columns: 1fr; }
+.letter-photos figure { margin: 0; padding: 8px 8px 26px; background: #fff; box-shadow: 0 6px 16px -6px rgba(74, 20, 36, .3), 0 1px 2px rgba(0,0,0,.06); transform: rotate(var(--r)); }
+.letter-photos.one figure { padding: 10px 10px 30px; }
+.letter-photos img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; cursor: zoom-in; background: var(--rose-mist); }
+.letter-photos.one img { aspect-ratio: auto; max-height: 460px; }
+
+.letter-song { margin: 28px 0 4px; padding: 14px; border-radius: 14px; background: linear-gradient(135deg, #fbefe9, #f6e2e6); border: 1px solid #f0d9d6; }
+.song-label { margin: 0 0 10px; font-size: 11px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; color: var(--wine-2); }
+.letter-song .media { margin: 0 0 10px; }
+.song-open { display: inline-block; font-size: 13.5px; font-weight: 600; color: var(--wine); text-decoration: none; }
+
+.letter-signoff { margin: 26px 6px 0 0; text-align: right; font-family: 'Pinyon Script', var(--display); font-size: 30px; line-height: 1.2; color: var(--wine); white-space: pre-line; }
+.letter-end { text-align: center; margin-top: 22px; font-size: 12px; color: var(--rose-2); letter-spacing: 8px; }
